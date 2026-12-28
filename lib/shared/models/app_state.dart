@@ -990,7 +990,7 @@ class AppState extends ChangeNotifier {
     double quantity,
     String unit,
     String category, {
-    double lowStockThreshold = 1,
+    double? lowStockThreshold,
     String foodId = '',
   }) {
     if(foodId.isEmpty){
@@ -1019,8 +1019,13 @@ class AppState extends ChangeNotifier {
       final converted=_convertQuantityUnit(quantity,unit,existing.unit,food);
       if(converted!=null) existing.quantity += converted;
       if(foodId.isNotEmpty) existing.foodId=foodId;
-      existing.category = category;
-      existing.lowStockThreshold = lowStockThreshold;
+      // Adding stock must not clobber what the user configured: a custom
+      // category stays (only filled when empty) and the threshold changes
+      // only when the caller passes one explicitly (the pantry form does).
+      if (existing.category.isEmpty) existing.category = category;
+      if (lowStockThreshold != null) {
+        existing.lowStockThreshold = lowStockThreshold;
+      }
     } else {
       pantryItems.add(PantryItem(
         id: DateTime.now().microsecondsSinceEpoch.toString(),
@@ -1029,7 +1034,7 @@ class AppState extends ChangeNotifier {
         quantity: quantity,
         unit: unit,
         category: category,
-        lowStockThreshold: lowStockThreshold,
+        lowStockThreshold: lowStockThreshold ?? 1,
       ));
     }
     notifyListeners();
