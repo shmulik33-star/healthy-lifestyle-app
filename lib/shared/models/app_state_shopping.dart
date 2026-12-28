@@ -7,7 +7,7 @@ part of 'app_state.dart';
 /// pack rule then displayed it as "120 חבילה". Consumption, planned need
 /// and pantry stock are now all converted to grams before they are
 /// compared; only the final display quantity is converted back to a
-/// human unit (גרם / ק״ג / ליטר). Eggs are the one exception: they are
+/// human unit (גרם / ק״ג, ליטר למשקאות בלבד). Eggs are the one exception: they are
 /// counted in units, as before, because that is how they are sold.
 ///
 /// Safety net: a single item's weekly need is capped so a corrupt or
@@ -256,9 +256,11 @@ double _pantryEggsFor(AppState state) {
   return total;
 }
 
-/// How a gram need is rounded and displayed for a category. Meat/fish
-/// round to half-kilo steps, dairy/beverages to half-liter steps,
-/// everything else to 50g steps shown in grams (or kg from 1kg up).
+/// How a gram need is rounded and displayed. Meat/fish round to
+/// half-kilo steps, drinks (and liquid milk) to half-liter steps,
+/// everything else -- including solid dairy like גבינה/יוגורט/קוטג׳,
+/// which nobody buys by the liter -- to 50g steps shown in grams
+/// (or kg from 1kg up).
 class _DisplayRule {
   const _DisplayRule(this.unit, this.gramsPerUnit, this.stepGrams);
   final String unit;
@@ -269,14 +271,22 @@ class _DisplayRule {
       (grams / stepGrams).ceil() * stepGrams;
 }
 
-_DisplayRule _displayRuleFor(String category, double needGrams) {
+_DisplayRule _displayRuleFor(String category, String name, double needGrams) {
   switch (category) {
     case 'בשר ועוף':
     case 'דגים':
       return const _DisplayRule('ק״ג', 1000, 500);
-    case 'מוצרי חלב':
     case 'משקאות':
       return const _DisplayRule('ליטר', 1000, 500);
+    case 'מוצרי חלב':
+      // Liquid milk is bought by the liter; solid/semi-solid dairy
+      // (גבינה, יוגורט, קוטג׳) by weight, like everything else.
+      if (name.trim().startsWith('חלב')) {
+        return const _DisplayRule('ליטר', 1000, 500);
+      }
+      return needGrams >= 1000
+          ? const _DisplayRule('ק״ג', 1000, 50)
+          : const _DisplayRule('גרם', 1, 50);
     default:
       return needGrams >= 1000
           ? const _DisplayRule('ק״ג', 1000, 50)
@@ -355,7 +365,7 @@ List<ShoppingItem> _smartShoppingItemsFor(AppState state) {
       }
     } else {
       need = need.clamp(0, _maxWeeklyNeedGrams).toDouble();
-      final rule = _displayRuleFor(category, need);
+      final rule = _displayRuleFor(category, name, need);
       final roundedNeedGrams = rule.roundNeedGrams(need);
 
       // Home stock in grams: manual override converted from its old
