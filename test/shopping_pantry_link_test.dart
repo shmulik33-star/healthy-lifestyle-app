@@ -194,13 +194,39 @@ void main() {
     expect(item.quantity, 2.0);
   });
 
-  test('dairy/beverages round up to the nearest half-liter real package', () {
+  test('solid dairy is shown by weight, not liters', () {
     final state = AppState();
     state.weeklyPlan.clear();
     state.meals.add(_meal('יוגורט בדיקה', 1200));
 
     state.buildSmartShoppingList(force: true);
     final item = _findByName(state, 'יוגורט בדיקה');
+
+    // Nobody buys yogurt by the liter: 1200g need shows as 1.2 kg.
+    expect(item.unit, 'ק״ג');
+    expect(item.quantity, 1.2);
+  });
+
+  test('liquid milk still rounds up to the nearest half-liter', () {
+    final state = AppState();
+    state.weeklyPlan.clear();
+    state.customFoods.add(
+      const FoodItem(
+        id: 'milk-test',
+        name: 'חלב 3%',
+        category: 'מוצרי חלב',
+        type: KosherFoodType.dairy,
+        caloriesPer100g: 60,
+        proteinPer100g: 3,
+        carbsPer100g: 5,
+        fatPer100g: 3,
+        units: {'גרם': 1},
+      ),
+    );
+    state.meals.add(_meal('חלב 3%', 1200));
+
+    state.buildSmartShoppingList(force: true);
+    final item = _findByName(state, 'חלב 3%');
 
     expect(item.unit, 'ליטר');
     expect(item.quantity, 1.5);

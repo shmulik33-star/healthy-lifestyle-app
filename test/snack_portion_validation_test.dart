@@ -86,6 +86,40 @@ void main() {
       expect(warnings.any((w) => w.contains('יותר מהמזון עצמו')), isTrue);
     });
 
+    test('dairy-sounding name marked pareve is flagged', () {
+      // Seen in preview QA: "גבינה במרקם שמנת" classified pareve slipped
+      // into an evening after a meat lunch.
+      final warnings = foodSanityWarnings(
+        caloriesPer100g: 250,
+        proteinPer100g: 6,
+        carbsPer100g: 4,
+        fatPer100g: 23,
+        unitGrams: 30,
+        name: 'גבינה במרקם שמנת - בצל מקורמל',
+        kosherType: KosherFoodType.pareve,
+      );
+      expect(warnings.any((w) => w.contains('חלבי')), isTrue);
+    });
+
+    test('dairy name classified dairy, and חלבון, are not flagged', () {
+      for (final (name, type) in [
+        ('גבינה צהובה 9%', KosherFoodType.dairy),
+        ('חטיף חלבון', KosherFoodType.pareve),
+        ('חזה עוף מבושל', KosherFoodType.meat),
+      ]) {
+        final warnings = foodSanityWarnings(
+          caloriesPer100g: 200,
+          proteinPer100g: 20,
+          carbsPer100g: 5,
+          fatPer100g: 11,
+          unitGrams: 100,
+          name: name,
+          kosherType: type,
+        );
+        expect(warnings, isEmpty, reason: name);
+      }
+    });
+
     test('missing calories and absurd unit weight are flagged', () {
       final warnings = foodSanityWarnings(
         caloriesPer100g: 0,

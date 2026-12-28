@@ -614,6 +614,8 @@ class _AddFoodToCatalogScreenState extends State<AddFoodToCatalogScreen> {
       carbsPer100g: parse(carbs),
       fatPer100g: parse(fat),
       unitGrams: grams,
+      name: n,
+      kosherType: kosherType,
     );
     if (warnings.isNotEmpty) {
       final saveAnyway = await showDialog<bool>(

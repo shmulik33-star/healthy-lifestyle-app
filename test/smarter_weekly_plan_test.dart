@@ -23,6 +23,7 @@ FoodItem _mainDish({
   required KosherFoodType type,
   double caloriesPer100g = 300,
   double proteinPer100g = 40,
+  KosherStatus kosherStatus = KosherStatus.kosher,
 }) =>
     FoodItem(
       id: id,
@@ -34,6 +35,7 @@ FoodItem _mainDish({
       carbsPer100g: 0,
       fatPer100g: 5,
       units: {'גרם': 1},
+      kosherStatus: kosherStatus,
     );
 
 void main() {
@@ -48,11 +50,13 @@ void main() {
       // Both are "בשר ועוף" (main-dish category) and never used, so tier 0
       // (dislike) and tier 1 (variety) don't distinguish them, and neither
       // is in the pantry, so tier 2 doesn't either -- only tier 3 (target
-      // fit) can decide. calorieTarget/proteinTarget are picked so
-      // breakfast's 25% share (see _breakfastShare) exactly matches
-      // closeMatch's own computed calories/protein at its portion size
-      // (300 kcal/100g -> 100g portion at the 300 kcal breakfast anchor,
-      // so 300 kcal + 80 for the fixed veggie side = 380 kcal, 40g protein).
+      // fit) can decide. This catalog has no carb side, so the main dish
+      // carries the whole slot: breakfast is 25% of 1520 = 380 kcal, of
+      // which 80 is the fixed veggie side, leaving a 300 kcal anchor.
+      // closeMatch (300 kcal/100g, 40g protein/100g) hits that anchor at
+      // exactly 100g / 40g protein -- breakfast's 25% share of the 160g
+      // protein target -- while farMatch needs 375g (clamped to 350g) and
+      // still lands short on both calories and protein.
       final closeMatch = _mainDish(
         id: 'close',
         name: 'התאמה קרובה',
@@ -288,6 +292,185 @@ void main() {
           reason: 'slot $slot repeated within a single week',
         );
       }
+    },
+  );
+
+  test(
+    'regression: planned day total follows a high calorie target '
+    '(2660) instead of the old fixed ~1440 kcal template',
+    () {
+      final state = AppState()
+        ..recentMealKeys.clear()
+        ..calorieTarget = 2660
+        ..proteinTarget = 180;
+
+      state.generateWeeklyPlan(save: false);
+
+      expect(state.weeklyPlan, hasLength(7));
+      for (final day in state.weeklyPlan) {
+        final total =
+            day.meals.fold<int>(0, (sum, meal) => sum + meal.calories);
+        expect(
+          total,
+          inInclusiveRange((2660 * 0.85).round(), (2660 * 1.15).round()),
+          reason: '${day.day}: planned $total kcal vs 2660 target',
+        );
+      }
+    },
+  );
+
+  test(
+    'planned day total also follows a low calorie target (1400)',
+    () {
+      final state = AppState()
+        ..recentMealKeys.clear()
+        ..calorieTarget = 1400
+        ..proteinTarget = 110;
+
+      state.generateWeeklyPlan(save: false);
+
+      for (final day in state.weeklyPlan) {
+        final total =
+            day.meals.fold<int>(0, (sum, meal) => sum + meal.calories);
+        expect(
+          total,
+          inInclusiveRange((1400 * 0.85).round(), (1400 * 1.15).round()),
+          reason: '${day.day}: planned $total kcal vs 1400 target',
+        );
+      }
+    },
+  );
+
+  test(
+    'dinner stays pareve after a meat lunch while separation is on, '
+    'as the meal-plan screen promises',
+    () {
+      final meat = _mainDish(
+        id: 'meat',
+        name: 'בשר בדיקה',
+        category: 'בשר ועוף',
+        type: KosherFoodType.meat,
+        caloriesPer100g: 300,
+        proteinPer100g: 40,
+      );
+      final dairy = _mainDish(
+        id: 'dairy',
+        name: 'חלבי בדיקה',
+        category: 'מוצרי חלב',
+        type: KosherFoodType.dairy,
+        caloriesPer100g: 80,
+        proteinPer100g: 8,
+      );
+      final pareve = _mainDish(
+        id: 'pareve',
+        name: 'פרווה בדיקה',
+        category: 'קטניות',
+        type: KosherFoodType.pareve,
+        caloriesPer100g: 200,
+        proteinPer100g: 20,
+      );
+      final state = _FixedCatalogAppState([meat, dairy, pareve])
+        ..recentMealKeys.clear()
+        ..calorieTarget = 1520
+        ..proteinTarget = 160;
+
+      state.generateWeeklyPlan(save: false);
+
+      var sawMeatLunch = false;
+      for (final day in state.weeklyPlan) {
+        if (day.meals[1].type == KosherFoodType.meat) {
+          sawMeatLunch = true;
+          expect(
+            day.meals[2].type,
+            KosherFoodType.pareve,
+            reason: '${day.day}: dinner after a meat lunch must be pareve',
+          );
+        }
+      }
+      expect(sawMeatLunch, isTrue,
+          reason: 'test catalog must actually produce a meat lunch');
+    },
+  );
+
+  test(
+    'separation off in the profile: dairy may follow meat the same day',
+    () {
+      final meat = _mainDish(
+        id: 'meat',
+        name: 'בשר בדיקה',
+        category: 'בשר ועוף',
+        type: KosherFoodType.meat,
+        caloriesPer100g: 300,
+        proteinPer100g: 40,
+      );
+      final dairy = _mainDish(
+        id: 'dairy',
+        name: 'חלבי בדיקה',
+        category: 'מוצרי חלב',
+        type: KosherFoodType.dairy,
+        caloriesPer100g: 80,
+        proteinPer100g: 8,
+      );
+      final state = _FixedCatalogAppState([meat, dairy])
+        ..recentMealKeys.clear()
+        ..calorieTarget = 1520
+        ..proteinTarget = 160
+        ..meatDairySeparationEnabled = false;
+
+      state.generateWeeklyPlan(save: false);
+
+      // Same catalog/target as the separation-on test above, where day 1
+      // had no dairy at all. With separation off, variety alone puts the
+      // dairy candidate into day 1.
+      expect(state.weeklyPlan[0].meals[0].type, KosherFoodType.meat);
+      expect(
+        state.weeklyPlan[0].meals.any(
+          (meal) => meal.type == KosherFoodType.dairy,
+        ),
+        isTrue,
+      );
+    },
+  );
+
+  test(
+    'kosher off in the profile: a not-kosher food is not filtered out; '
+    'kosher on: it is, when a kosher alternative exists',
+    () {
+      final notKosher = _mainDish(
+        id: 'nk',
+        name: 'לא כשר בדיקה',
+        category: 'בשר ועוף',
+        type: KosherFoodType.meat,
+        kosherStatus: KosherStatus.notKosher,
+      );
+      final kosher = _mainDish(
+        id: 'k',
+        name: 'כשר בדיקה',
+        category: 'קטניות',
+        type: KosherFoodType.pareve,
+        caloriesPer100g: 200,
+        proteinPer100g: 20,
+      );
+
+      final kosherOn = _FixedCatalogAppState([notKosher, kosher])
+        ..recentMealKeys.clear();
+      kosherOn.generateWeeklyPlan(save: false);
+      for (final day in kosherOn.weeklyPlan) {
+        for (final meal in day.meals) {
+          expect(meal.description, isNot(contains('לא כשר בדיקה')));
+        }
+      }
+
+      final kosherOff = _FixedCatalogAppState([notKosher, kosher])
+        ..recentMealKeys.clear()
+        ..kosherEnabled = false;
+      kosherOff.generateWeeklyPlan(save: false);
+      expect(
+        kosherOff.weeklyPlan
+            .expand((day) => day.meals)
+            .any((meal) => meal.description.contains('לא כשר בדיקה')),
+        isTrue,
+      );
     },
   );
 

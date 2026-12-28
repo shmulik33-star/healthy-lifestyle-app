@@ -193,6 +193,8 @@ List<String> foodSanityWarnings({
   required double carbsPer100g,
   required double fatPer100g,
   required double unitGrams,
+  String name = '',
+  KosherFoodType? kosherType,
 }) {
   final warnings = <String>[];
   if (caloriesPer100g <= 0) {
@@ -229,6 +231,30 @@ List<String> foodSanityWarnings({
         'הקלוריות (${caloriesPer100g.round()}) לא מסתדרות עם הערכים '
         'התזונתיים (כ־${macroCalories.round()} קלוריות מהחלבון, '
         'הפחמימות והשומן).',
+      );
+    }
+  }
+  // Kosher-label sanity: a name that plainly says dairy/meat but is
+  // classified otherwise (e.g. "גבינה במרקם שמנת" marked pareve, seen in
+  // preview QA) would slip into a meat meal plan. Warning only -- the
+  // user's explicit classification always wins (golden rule #4), and
+  // pareve substitutes exist, so saving anyway stays possible.
+  if (kosherType != null && name.trim().isNotEmpty) {
+    final n = name.replaceAll('חלבון', '');
+    const dairyWords = ['גבינה', 'יוגורט', 'קוטג', 'שמנת', 'חמאה', 'חלב'];
+    const meatWords = ['בקר', 'עוף', 'הודו', 'כבש', 'בשר'];
+    if (kosherType != KosherFoodType.dairy &&
+        dairyWords.any(n.contains)) {
+      warnings.add(
+        'השם מרמז על מוצר חלבי, אבל הסיווג הכשרותי אינו חלבי. '
+        'אם זה באמת חלבי, כדאי לתקן את הסיווג כדי שלא ייכנס '
+        'לתפריט אחרי ארוחה בשרית.',
+      );
+    } else if (kosherType != KosherFoodType.meat &&
+        meatWords.any(n.contains)) {
+      warnings.add(
+        'השם מרמז על מוצר בשרי, אבל הסיווג הכשרותי אינו בשרי. '
+        'אם זה באמת בשרי, כדאי לתקן את הסיווג.',
       );
     }
   }
