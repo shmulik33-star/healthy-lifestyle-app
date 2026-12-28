@@ -145,7 +145,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             spacing:8,
             runSpacing:8,
             children:ProfileGoalsStore.options.map((goal)=>FilterChip(
-              label:Text(goal),
+              // The primary goal is marked on its own chip so it is clear
+              // which one the dropdown below refers to (display only).
+              label:Text(goal==selectedPrimary?'$goal · ראשית':goal),
               // The theme's chipTheme.labelStyle is a fixed navy, which
               // matches selectedColor (also navy) -- without this override
               // a selected chip's label is invisible (navy text on navy).

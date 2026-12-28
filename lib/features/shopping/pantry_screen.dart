@@ -91,12 +91,17 @@ class PantryScreen extends StatelessWidget {
                         ),
                       ),
                       title: Text(item.name),
+                      // The threshold is only worth showing once it is
+                      // actually triggered; on healthy stock it read like
+                      // an active warning under every item.
                       subtitle: Text(
-                        '${_fmt(item.quantity)} ${item.unit}'
-                        '${item.isLow ? ' · מלאי נמוך' : ''}\n'
-                        'התראה מתחת ל־${_fmt(item.lowStockThreshold)} ${item.unit}',
+                        item.isLow
+                            ? '${_fmt(item.quantity)} ${item.unit}\n'
+                                'מלאי נמוך — מתחת לסף של '
+                                '${_fmt(item.lowStockThreshold)} ${item.unit}'
+                            : '${_fmt(item.quantity)} ${item.unit}',
                       ),
-                      isThreeLine: true,
+                      isThreeLine: item.isLow,
                       trailing: PopupMenuButton<String>(
                         onSelected: (v) {
                           if (v == 'plus') {
