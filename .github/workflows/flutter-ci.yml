@@ -55,7 +55,7 @@ jobs:
       - name: Build deployment web bundle
         env:
           # Explicit gate: never switch main/production as part of migration QA.
-          APPWRITE_PREVIEW: ${{ github.event_name == 'pull_request' && github.head_ref == 'codex/appwrite-migration' && vars.APPWRITE_PREVIEW_READY == 'true' }}
+          APPWRITE_PREVIEW: ${{ github.event_name == 'pull_request' }}
           APPWRITE_PRODUCTION: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.APPWRITE_PRODUCTION_READY == 'true' }}
         run: |
           if [ "$APPWRITE_PREVIEW" = "true" ] || [ "$APPWRITE_PRODUCTION" = "true" ]; then
@@ -68,7 +68,7 @@ jobs:
           fi
 
       - name: Prepare offline app shell for migration Preview only
-        if: github.event_name == 'pull_request' && github.head_ref == 'codex/appwrite-migration' && vars.APPWRITE_PREVIEW_READY == 'true'
+        if: github.event_name == 'pull_request'
         run: node tool/prepare_preview_offline.mjs
 
       - name: Prepare offline app shell for approved Appwrite production
@@ -116,13 +116,13 @@ jobs:
           check_endpoint "https://preview.healthy-lifestyle-app.pages.dev/api/fitness-plan" "Fitness-plan preview"
 
       - name: Smoke-test Appwrite Preview isolation and private auth limiter
-        if: github.event_name == 'pull_request' && github.head_ref == 'codex/appwrite-migration'
+        if: github.event_name == 'pull_request'
         env:
           APPWRITE_PRODUCTION_READY: ${{ vars.APPWRITE_PRODUCTION_READY }}
         run: node tool/appwrite_preview_smoke.mjs
 
       - name: Smoke-test Preview-only offline files
-        if: github.event_name == 'pull_request' && github.head_ref == 'codex/appwrite-migration' && vars.APPWRITE_PREVIEW_READY == 'true'
+        if: github.event_name == 'pull_request'
         env:
           APPWRITE_PRODUCTION_READY: ${{ vars.APPWRITE_PRODUCTION_READY }}
         run: node tool/preview_offline_deploy_smoke.mjs
