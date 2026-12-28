@@ -590,7 +590,7 @@ class _AddFoodToCatalogScreenState extends State<AddFoodToCatalogScreen> {
         ),
       );
 
-  void _save() {
+  Future<void> _save() async {
     final n = name.text.trim();
     if (n.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -606,6 +606,42 @@ class _AddFoodToCatalogScreenState extends State<AddFoodToCatalogScreen> {
       return;
     }
     final grams = double.tryParse(unitGrams.text.replaceAll(',', '.')) ?? 100;
+    double parse(TextEditingController c) =>
+        double.tryParse(c.text.replaceAll(',', '.')) ?? 0;
+    final warnings = foodSanityWarnings(
+      caloriesPer100g: parse(calories),
+      proteinPer100g: parse(protein),
+      carbsPer100g: parse(carbs),
+      fatPer100g: parse(fat),
+      unitGrams: grams,
+      name: n,
+      kosherType: kosherType,
+    );
+    if (warnings.isNotEmpty) {
+      final saveAnyway = await showDialog<bool>(
+        context: context,
+        // Tab Navigator, not root -- golden rule #14.
+        useRootNavigator: false,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('רגע, משהו לא מסתדר'),
+          content: Text(
+            '${warnings.join('\n')}\n\nאפשר לתקן, או לשמור בכל זאת אם '
+            'הערכים נכונים.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('חזרה לתיקון'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('שמור בכל זאת'),
+            ),
+          ],
+        ),
+      );
+      if (saveAnyway != true || !mounted) return;
+    }
     // Editing keeps the same id so cloud sync treats this as an update to
     // the existing row (see CloudSyncService.syncCustomFoods), not a new
     // food alongside the old one.
@@ -623,11 +659,10 @@ class _AddFoodToCatalogScreenState extends State<AddFoodToCatalogScreen> {
       // kosher status from AI/external data, but this is neither -- it's a
       // fixed default for a household that keeps kosher).
       kosherStatus: KosherStatus.kosher,
-      caloriesPer100g:
-          double.tryParse(calories.text.replaceAll(',', '.')) ?? 0,
-      proteinPer100g: double.tryParse(protein.text.replaceAll(',', '.')) ?? 0,
-      carbsPer100g: double.tryParse(carbs.text.replaceAll(',', '.')) ?? 0,
-      fatPer100g: double.tryParse(fat.text.replaceAll(',', '.')) ?? 0,
+      caloriesPer100g: parse(calories),
+      proteinPer100g: parse(protein),
+      carbsPer100g: parse(carbs),
+      fatPer100g: parse(fat),
       units: {
         unitName.text.trim().isEmpty ? 'מנה' : unitName.text.trim(): grams,
         'גרם': 1,
