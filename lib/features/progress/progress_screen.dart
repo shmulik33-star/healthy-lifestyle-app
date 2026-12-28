@@ -19,7 +19,10 @@ class ProgressScreen extends StatelessWidget {
         // weight redistributed among the remaining three so the score stays
         // consistent with what's actually displayed.
         final score = (nutrition * .5 + workout * .3 + water * .2).round();
-        final history = state.weights.reversed.take(8).toList();
+        final history = ([...state.weights]
+              ..sort((a, b) => b.date.compareTo(a.date)))
+            .take(8)
+            .toList();
 
         return Material(
           color: Theme.of(context).scaffoldBackgroundColor,

@@ -23,7 +23,6 @@ void _profileUpdate(
   int? waterTarget,
 }) {
   state.firstName = name;
-  state.currentWeight = weight;
   state.targetWeight = target;
   state.calorieTarget = calories;
   state.proteinTarget = protein;
@@ -43,6 +42,20 @@ void _profileUpdate(
   if (dailyStartMinutes != null) {
     state.dayStartMinutes = dailyStartMinutes.clamp(0, 1439);
     state.dailyStateKey = state.dayKeyAt(DateTime.now());
+  }
+  // Weight history is the single source of truth: a profile weight edit
+  // records a weigh-in (merged into the same logical day) instead of only
+  // moving the scalar, which used to diverge from the history headline.
+  // An unchanged weight that already matches the latest entry does not
+  // fabricate a new weigh-in on every profile save.
+  final latest = _latestWeightEntry(state);
+  if (weight > 0 &&
+      (weight != state.currentWeight ||
+          latest == null ||
+          latest.weight != weight)) {
+    _recordWeight(state, weight);
+  } else {
+    state.currentWeight = weight;
   }
   state.notifyListeners();
   state.generateWeeklyPlan();
@@ -90,9 +103,39 @@ String _profileWeightTrend(AppState state) {
       : 'עלייה של ${delta.toStringAsFixed(1)} ק״ג בתקופה המתועדת.';
 }
 
+WeightEntry? _latestWeightEntry(AppState state) {
+  if (state.weights.isEmpty) return null;
+  final sorted = [...state.weights]
+    ..sort((a, b) => a.date.compareTo(b.date));
+  return sorted.last;
+}
+
+/// Records a weigh-in as the single source of truth for current weight.
+/// Entries from the same logical day (per dayStartMinutes, rule #3) merge
+/// into one -- the latest value wins -- so repeated same-day weigh-ins no
+/// longer pile up as identical history rows. Older days are never touched.
+void _recordWeight(AppState state, double value, {DateTime? at}) {
+  if (value <= 0) return;
+  final now = at ?? DateTime.now();
+  final key = state.dayKeyAt(now);
+  state.weights.removeWhere((e) => state.dayKeyAt(e.date) == key);
+  state.weights.add(WeightEntry(now, value));
+  state.weights.sort((a, b) => a.date.compareTo(b.date));
+  state.currentWeight = _latestWeightEntry(state)?.weight ?? value;
+}
+
+/// After loading persisted/synced data, currentWeight derives from the
+/// latest dated history entry so the headline can never disagree with the
+/// history. With no history, the stored scalar stands (legacy accounts).
+void _syncCurrentWeightFromHistory(AppState state) {
+  final latest = _latestWeightEntry(state);
+  if (latest != null && latest.weight > 0) {
+    state.currentWeight = latest.weight;
+  }
+}
+
 void _profileAddWeight(AppState state, double value) {
-  state.currentWeight = value;
-  state.weights.add(WeightEntry(DateTime.now(), value));
+  _recordWeight(state, value);
   state.notifyListeners();
   state._save();
 }
@@ -282,6 +325,7 @@ extension AppStateCloudSyncBridge on AppState {
         ..addAll(weightsRaw.whereType<Map>().map(
               (item) => WeightEntry.fromJson(Map<String, dynamic>.from(item)),
             ));
+      _syncCurrentWeightFromHistory(this);
     }
 
     final mealsRaw = data['meals'];
