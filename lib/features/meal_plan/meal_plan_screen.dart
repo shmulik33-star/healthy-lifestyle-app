@@ -27,9 +27,7 @@ class MealPlanScreen extends StatelessWidget {
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(14),
-                child: Text(
-                  'התפריט נבנה לפי יעד של ${state.calorieTarget} קלוריות, עם דגש על חלבון ושמירה על הפרדה בין בשר לחלב. אחרי ארוחת צהריים בשרית, ארוחת הערב נשארת פרווה.',
-                ),
+                child: Text(_planExplanation(state)),
               ),
             ),
             const SizedBox(height: 12),
@@ -57,6 +55,21 @@ class MealPlanScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// The header promise must match what the generator actually does with
+  /// this user's profile settings -- separation wording only when
+  /// separation is really on.
+  String _planExplanation(AppState state) {
+    final base =
+        'התפריט נבנה לפי יעד של ${state.calorieTarget} קלוריות ביום, עם דגש על חלבון';
+    if (!state.kosherEnabled) {
+      return '$base, בלי מגבלות כשרות — לפי ההגדרה שלך בפרופיל.';
+    }
+    if (!state.meatDairySeparationEnabled || state.meatWaitMinutes <= 0) {
+      return '$base ועם מזונות כשרים בלבד, בלי הפרדת בשר וחלב — לפי ההגדרה שלך בפרופיל.';
+    }
+    return '$base, עם מזונות כשרים בלבד והפרדה בין בשר לחלב לפי זמן ההמתנה שהגדרת. אחרי ארוחת צהריים בשרית, ארוחת הערב נשארת פרווה.';
   }
 
   String _icon(KosherFoodType type) => switch(type){

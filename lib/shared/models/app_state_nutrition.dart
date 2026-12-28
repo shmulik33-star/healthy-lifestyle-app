@@ -303,9 +303,11 @@ String _nutritionDailyInsight(AppState state) {
   return 'היום מתקדם בצורה מאוזנת. נשארו ${state.remainingCalories} קלוריות וכ-${state.remainingProtein.toStringAsFixed(0)} גרם חלבון ליעד.';
 }
 
-// Roughly how much of the daily calorie/protein target each meal slot
-// should carry. Used only to rank otherwise-tied candidates (see
-// `_pickPlannedMeal`) — not enforced as a hard budget.
+// How much of the daily calorie/protein target each meal slot carries.
+// This now *sizes* every planned portion (see `_syntheticPlannedMeal`), so
+// a day's planned total lands on the user's own target instead of on a
+// fixed ~1,440 kcal template, and it also feeds the target-fit ranking
+// tier in `_pickPlannedMeal`.
 const _breakfastShare = 0.25;
 const _lunchShare = 0.35;
 const _dinnerShare = 0.30;
@@ -338,27 +340,65 @@ const _mainDishCategories = {
   'קטניות',
 };
 
-// Calorie anchor used to size a synthesized main dish's portion, weighted
-// by the food's own calorie density instead of a flat gram amount -- a
-// flat portion would give a wildly oversized "snack" for something
-// calorie-dense like שקדים/שמן זית (150g of almonds alone is ~870 kcal) and
-// a wildly undersized one for something calorie-light. Clamped to a sane
-// grams range on both ends so an extreme density doesn't produce an
-// unrealistic portion either.
-const _slotCalorieAnchor = {
-  'בוקר': 300.0,
-  'צהריים': 450.0,
-  'ערב': 350.0,
-  'נשנוש': 100.0,
-};
+double _slotShare(String slotTitle) => switch (slotTitle) {
+      'בוקר' => _breakfastShare,
+      'צהריים' => _lunchShare,
+      'ערב' => _dinnerShare,
+      _ => _snackShare,
+    };
+
+// Portions are sized by calories, weighted by the food's own calorie
+// density instead of a flat gram amount -- a flat portion would give a
+// wildly oversized "snack" for something calorie-dense like שקדים/שמן זית
+// (150g of almonds alone is ~870 kcal) and a wildly undersized one for
+// something calorie-light. Clamped to a sane grams range on both ends so
+// an extreme density doesn't produce an unrealistic portion either; when
+// the clamp bites (a light food like יוגורט at a high daily target), the
+// carb side below fills the remaining calories instead of inflating the
+// main portion to 800g of yogurt.
 const _minPortionGrams = 10.0;
 const _maxPortionGrams = 350.0;
 
-double _mainDishPortionGrams(FoodItem food, String slotTitle) {
-  final anchor = _slotCalorieAnchor[slotTitle] ?? 200.0;
-  if (food.caloriesPer100g <= 0) return _minPortionGrams;
-  final grams = anchor / food.caloriesPer100g * 100;
+// Share of a main slot's non-veggie calories the protein main dish itself
+// carries; the carb side (לחם בבוקר, אורז בצהריים/ערב) fills the rest, so
+// the slot total reaches the user's target even when the main dish is
+// calorie-light. Without a carb side in the catalog the main dish simply
+// carries the whole slot.
+const _mainDishCalorieFraction = 0.68;
+const _maxBreadSideGrams = 250.0;
+const _maxRiceSideGrams = 450.0;
+
+double _portionGrams(FoodItem food, double anchorCalories) {
+  if (food.caloriesPer100g <= 0 || anchorCalories <= 0) {
+    return _minPortionGrams;
+  }
+  final grams = anchorCalories / food.caloriesPer100g * 100;
   return grams.clamp(_minPortionGrams, _maxPortionGrams).toDouble();
+}
+
+/// The pareve carb side for a main slot, from the user's own catalog:
+/// לחם מלא at breakfast, אורז מבושל at lunch/dinner, falling back to any
+/// pareve grain. Pareve on purpose, so the side can sit next to both meat
+/// and dairy mains without breaking separation. When the user keeps
+/// kosher, only a food explicitly marked kosher qualifies -- kosher
+/// status is never inferred, only read from the user's own marking
+/// (golden rule #4). Returns null for נשנוש and when the catalog has no
+/// suitable grain (e.g. a test catalog), in which case the main dish
+/// carries the whole slot.
+FoodItem? _weeklyPlanCarbSide(AppState state, String slotTitle) {
+  if (slotTitle == 'נשנוש') return null;
+  final preferredId = slotTitle == 'בוקר' ? 'bread' : 'rice';
+  bool usable(FoodItem food) =>
+      food.type == KosherFoodType.pareve &&
+      food.caloriesPer100g > 0 &&
+      (!state.kosherEnabled || food.kosherStatus == KosherStatus.kosher);
+  for (final food in state.allFoods) {
+    if (food.id == preferredId && usable(food)) return food;
+  }
+  for (final food in state.allFoods) {
+    if (food.category == 'לחמים ודגנים' && usable(food)) return food;
+  }
+  return null;
 }
 
 // Fixed "veggie side" text appended to every בוקר/צהריים/ערב description --
@@ -366,7 +406,7 @@ double _mainDishPortionGrams(FoodItem food, String slotTitle) {
 // side dish. נשנוש gets no side at all, matching how standalone most of the
 // old static snacks already were.
 String _weeklyPlanSideText(String slotTitle) => switch (slotTitle) {
-      'בוקר' => 'וסלט ירקות',
+      'בוקר' => 'סלט ירקות',
       'נשנוש' => '',
       _ => 'ירקות וסלט', // צהריים / ערב
     };
@@ -385,26 +425,60 @@ const _sideShoppingKey = 'ירקות לסלט';
 /// (which is also why `_plannedMealHasDislikedIngredient` and
 /// `_plannedMealPantryCoverage` now match better than they did against the
 /// old hand-typed shopping strings).
-PlannedMeal _syntheticPlannedMeal(FoodItem food, String slotTitle) {
+PlannedMeal _syntheticPlannedMeal(
+  AppState state,
+  FoodItem food,
+  String slotTitle,
+  double slotTargetCalories,
+) {
   final side = _weeklyPlanSideText(slotTitle);
-  final grams = _mainDishPortionGrams(food, slotTitle);
-  final calories = (food.caloriesPer100g * grams / 100).round() +
-      (side.isEmpty ? 0 : _sideCalories);
-  final protein = food.proteinPer100g * grams / 100;
+  final sideCalories = side.isEmpty ? 0 : _sideCalories;
+  var carb = _weeklyPlanCarbSide(state, slotTitle);
+  if (carb != null && carb.id == food.id) carb = null;
+  final foodCalories = (slotTargetCalories - sideCalories).clamp(0, 1 << 30);
+  final mainAnchor = carb == null
+      ? foodCalories.toDouble()
+      : foodCalories * _mainDishCalorieFraction;
+  final grams = _portionGrams(food, mainAnchor);
+  final mainCalories = food.caloriesPer100g * grams / 100;
+
+  var carbGrams = 0.0;
+  var carbCalories = 0.0;
+  if (carb != null) {
+    final remaining = foodCalories - mainCalories;
+    if (remaining > 0) {
+      final cap = slotTitle == 'בוקר' ? _maxBreadSideGrams : _maxRiceSideGrams;
+      carbGrams = (remaining / carb.caloriesPer100g * 100)
+          .clamp(0, cap)
+          .toDouble();
+      carbCalories = carb.caloriesPer100g * carbGrams / 100;
+    }
+  }
+
+  final calories = (mainCalories + carbCalories).round() + sideCalories;
+  final protein = food.proteinPer100g * grams / 100 +
+      (carb == null ? 0 : carb.proteinPer100g * carbGrams / 100);
+  final descriptionParts = [
+    food.name,
+    if (carb != null && carbGrams > 0) carb.name,
+    if (side.isNotEmpty) side,
+  ];
   return PlannedMeal(
     title: slotTitle,
-    description: side.isEmpty ? food.name : '${food.name}, $side',
+    description: descriptionParts.join(', '),
     type: food.type,
     calories: calories,
     protein: protein,
     shopping: {
       food.name: 1,
+      if (carb != null && carbGrams > 0) carb.name: 1,
       if (side.isNotEmpty) _sideShoppingKey: 1,
     },
     // Exact portion grams so the smart shopping list can sum planned
     // need in grams, the same dimension as consumption/pantry stock.
     shoppingGrams: {
       food.name: grams,
+      if (carb != null && carbGrams > 0) carb.name: carbGrams,
       if (side.isNotEmpty) _sideShoppingKey: _sideVegetableGrams,
     },
   );
@@ -418,40 +492,56 @@ PlannedMeal _syntheticPlannedMeal(FoodItem food, String slotTitle) {
 /// description's "never empty the pool" rule, same principle
 /// `_pickPlannedMeal`'s tiers already follow):
 ///
-/// 1. Only `KosherStatus.kosher` foods -- an auto-generated plan should
-///    never suggest a food whose kosher status isn't the known-safe one.
-///    Falls back to every food only in the degenerate case where literally
-///    none are marked kosher (shouldn't happen with the real catalog).
-/// 2. [excludeType], when given, drops that KosherFoodType -- used to keep
-///    dairy out of every slot for the rest of a day that already had a
-///    meat slot earlier (see the per-day loop in
-///    `_nutritionGenerateWeeklyPlan`). This is a hard rule; it only gets
-///    relaxed if it would otherwise empty the pool.
+/// 1. Kosher status, but only when the user actually keeps kosher
+///    (`kosherEnabled`): only `KosherStatus.kosher` foods, because an
+///    auto-generated plan should never suggest a food whose kosher status
+///    isn't the known-safe one. Falls back to every food only in the
+///    degenerate case where literally none are marked kosher (shouldn't
+///    happen with the real catalog). A user who turned kosher off in the
+///    profile gets their whole catalog, unfiltered.
+/// 2. [excludeTypes] / [onlyType], when given, drop or keep a single
+///    KosherFoodType -- used to keep dairy out of every slot for the rest
+///    of a day that already had a meat slot earlier, and to keep dinner
+///    pareve after a meat lunch (see the per-day loop in
+///    `_nutritionGenerateWeeklyPlan`). These are hard rules; they only get
+///    relaxed if they would otherwise empty the pool. The caller only
+///    passes them when separation is actually enabled in the profile.
 /// 3. For בוקר/צהריים/ערב: prefer [_mainDishCategories] -- but again only
 ///    when that doesn't empty the pool. נשנוש never applies this at all.
 List<PlannedMeal> _weeklyPlanCandidates(
   AppState state,
   String slotTitle, {
-  KosherFoodType? excludeType,
+  required double slotTargetCalories,
+  Set<KosherFoodType> excludeTypes = const {},
+  KosherFoodType? onlyType,
 }) {
-  final kosherFoods = state.allFoods
-      .where((food) => food.kosherStatus == KosherStatus.kosher)
-      .toList();
+  final kosherFoods = state.kosherEnabled
+      ? state.allFoods
+          .where((food) => food.kosherStatus == KosherStatus.kosher)
+          .toList()
+      : state.allFoods;
   final kosherBase = kosherFoods.isNotEmpty ? kosherFoods : state.allFoods;
 
-  final typeAllowed = excludeType == null
-      ? kosherBase
-      : kosherBase.where((food) => food.type != excludeType).toList();
+  final typeAllowed = kosherBase
+      .where(
+        (food) =>
+            !excludeTypes.contains(food.type) &&
+            (onlyType == null || food.type == onlyType),
+      )
+      .toList();
   final pool = typeAllowed.isNotEmpty ? typeAllowed : kosherBase;
 
+  PlannedMeal synthesize(FoodItem food) =>
+      _syntheticPlannedMeal(state, food, slotTitle, slotTargetCalories);
+
   if (slotTitle == 'נשנוש') {
-    return pool.map((food) => _syntheticPlannedMeal(food, slotTitle)).toList();
+    return pool.map(synthesize).toList();
   }
 
   final mainDishes =
       pool.where((food) => _mainDishCategories.contains(food.category)).toList();
   final finalPool = mainDishes.isNotEmpty ? mainDishes : pool;
-  return finalPool.map((food) => _syntheticPlannedMeal(food, slotTitle)).toList();
+  return finalPool.map(synthesize).toList();
 }
 
 /// Fraction of a [PlannedMeal.shopping] ingredient list that's already
@@ -607,12 +697,46 @@ void _nutritionGenerateWeeklyPlan(AppState state, {bool save = true}) {
     return;
   }
 
-  final targetCalories = state.calorieTarget.toDouble();
+  // Portions are sized from the user's own daily target. A non-positive
+  // target can only be a half-filled profile, so fall back to the app
+  // default rather than planning a zero-calorie week.
+  final targetCalories =
+      state.calorieTarget > 0 ? state.calorieTarget.toDouble() : 1900.0;
   final targetProtein = state.proteinTarget.toDouble();
+  // Separation rules apply only when the user actually enabled them: kosher
+  // on, meat/dairy separation on, and a positive wait. The wait length
+  // itself is the user's profile choice (golden rule #4, never a hardcoded
+  // 6 hours); a planned day has no clock times, so while separation is on
+  // the plan stays conservative and keeps dairy out for the rest of a day
+  // that had meat, whatever the exact wait.
+  final separationActive = state.kosherEnabled &&
+      state.meatDairySeparationEnabled &&
+      state.meatWaitMinutes > 0;
   // A working copy of the persisted history: _pickPlannedMeal appends to it
   // as each slot is chosen, so later slots in this same run (and later
   // weeks, once written back below) see earlier picks as "used".
   final history = List<String>.from(state.recentMealKeys);
+
+  PlannedMeal pickSlot(
+    String slotTitle, {
+    Set<KosherFoodType> excludeTypes = const {},
+    KosherFoodType? onlyType,
+  }) {
+    final share = _slotShare(slotTitle);
+    return _pickPlannedMeal(
+      state,
+      _weeklyPlanCandidates(
+        state,
+        slotTitle,
+        slotTargetCalories: targetCalories * share,
+        excludeTypes: excludeTypes,
+        onlyType: onlyType,
+      ),
+      history,
+      targetCalories: targetCalories * share,
+      targetProtein: targetProtein * share,
+    );
+  }
 
   state.weeklyPlan.clear();
   for (var i = 0; i < days.length; i++) {
@@ -621,45 +745,36 @@ void _nutritionGenerateWeeklyPlan(AppState state, {bool save = true}) {
     // later slot today (in בוקר→צהריים→ערב→נשנוש order) is barred from
     // dairy -- never reset back once set, and never relaxed except as the
     // absolute last resort inside `_weeklyPlanCandidates` itself if it
-    // would otherwise empty a slot's pool entirely.
-    KosherFoodType? excludeType;
+    // would otherwise empty a slot's pool entirely. Only while separation
+    // is enabled in the profile (see above).
+    final excludeTypes = <KosherFoodType>{};
 
-    final breakfast = _pickPlannedMeal(
-      state,
-      _weeklyPlanCandidates(state, 'בוקר', excludeType: excludeType),
-      history,
-      targetCalories: targetCalories * _breakfastShare,
-      targetProtein: targetProtein * _breakfastShare,
-    );
-    if (breakfast.type == KosherFoodType.meat) {
-      excludeType = KosherFoodType.dairy;
+    final breakfast = pickSlot('בוקר', excludeTypes: excludeTypes);
+    if (separationActive && breakfast.type == KosherFoodType.meat) {
+      excludeTypes.add(KosherFoodType.dairy);
     }
 
-    final lunch = _pickPlannedMeal(
-      state,
-      _weeklyPlanCandidates(state, 'צהריים', excludeType: excludeType),
-      history,
-      targetCalories: targetCalories * _lunchShare,
-      targetProtein: targetProtein * _lunchShare,
-    );
-    if (lunch.type == KosherFoodType.meat) excludeType = KosherFoodType.dairy;
+    final lunch = pickSlot('צהריים', excludeTypes: excludeTypes);
+    if (separationActive && lunch.type == KosherFoodType.meat) {
+      excludeTypes.add(KosherFoodType.dairy);
+    }
 
-    final dinner = _pickPlannedMeal(
-      state,
-      _weeklyPlanCandidates(state, 'ערב', excludeType: excludeType),
-      history,
-      targetCalories: targetCalories * _dinnerShare,
-      targetProtein: targetProtein * _dinnerShare,
+    // The meal-plan screen promises a pareve evening after a meat lunch,
+    // so enforce exactly that while separation is on: dinner is pareve,
+    // not just "not dairy" (a second meat dinner would break the promise
+    // even though it breaks no separation rule).
+    final dinner = pickSlot(
+      'ערב',
+      excludeTypes: excludeTypes,
+      onlyType: separationActive && lunch.type == KosherFoodType.meat
+          ? KosherFoodType.pareve
+          : null,
     );
-    if (dinner.type == KosherFoodType.meat) excludeType = KosherFoodType.dairy;
+    if (separationActive && dinner.type == KosherFoodType.meat) {
+      excludeTypes.add(KosherFoodType.dairy);
+    }
 
-    final snack = _pickPlannedMeal(
-      state,
-      _weeklyPlanCandidates(state, 'נשנוש', excludeType: excludeType),
-      history,
-      targetCalories: targetCalories * _snackShare,
-      targetProtein: targetProtein * _snackShare,
-    );
+    final snack = pickSlot('נשנוש', excludeTypes: excludeTypes);
 
     state.weeklyPlan.add(
       PlannedDay(day: days[i], meals: [breakfast, lunch, dinner, snack]),
