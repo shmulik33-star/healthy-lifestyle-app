@@ -1,8 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:healthy_lifestyle_stage9/shared/models/app_state.dart';
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
   group('weight single source of truth', () {
     test('repeated same-day weigh-ins merge into one entry, latest wins', () {
       final state = AppState()..dayStartMinutes = 0;
