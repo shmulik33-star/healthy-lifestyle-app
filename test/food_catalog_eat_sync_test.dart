@@ -174,7 +174,8 @@ void main() {
     expect(pantry.quantity, 1);
 
     final consumption = state.last7DayConsumption;
-    expect(consumption[edited.name], 1);
+    // Consumption is summed in grams: 1 מנה of this food is 50g.
+    expect(consumption[edited.name], 50);
     expect(consumption.containsKey(original.name), isFalse);
   });
 
@@ -239,7 +240,8 @@ void main() {
     );
 
     final consumption = state.last7DayConsumption;
-    expect(consumption['סלט ביצים'], 2);
+    // Consumption is summed in grams, not logged servings.
+    expect(consumption['סלט ביצים'], 400);
     expect(consumption.containsKey('ביצים'), isFalse);
   });
 }

@@ -98,15 +98,26 @@ class WeightEntry {
 }
 
 class PlannedMeal {
-  PlannedMeal({required this.title, required this.description, required this.type, required this.calories, required this.shopping, this.protein = 0});
+  PlannedMeal({required this.title, required this.description, required this.type, required this.calories, required this.shopping, this.protein = 0, this.shoppingGrams = const {}});
   final String title;
   final String description;
   final KosherFoodType type;
   final int calories;
   final double protein;
+
+  /// Legacy meal-count map (food name -> number of planned meals).
+  /// Kept for compatibility with plans saved before [shoppingGrams]
+  /// existed; new code should read [shoppingGrams] instead.
   final Map<String,int> shopping;
 
-  Map<String,dynamic> toJson()=>{'title':title,'description':description,'type':type.name,'calories':calories,'protein':protein,'shopping':shopping};
+  /// Exact portion grams per food name, used by the smart shopping
+  /// list so planned need is in the same dimension (grams) as actual
+  /// consumption and pantry stock. Additive field: older saved plans
+  /// without it still load, and the shopping logic estimates their
+  /// portion grams from calories (see `_shoppingTotalsFor`).
+  final Map<String,double> shoppingGrams;
+
+  Map<String,dynamic> toJson()=>{'title':title,'description':description,'type':type.name,'calories':calories,'protein':protein,'shopping':shopping,'shoppingGrams':shoppingGrams};
   factory PlannedMeal.fromJson(Map<String,dynamic> j)=>PlannedMeal(
     title:j['title']??'',
     description:j['description']??'',
@@ -114,6 +125,9 @@ class PlannedMeal {
     calories:j['calories']??0,
     protein:(j['protein']??0).toDouble(),
     shopping:Map<String,int>.from((j['shopping'] as Map?)??{}),
+    shoppingGrams:((j['shoppingGrams'] as Map?)??{}).map(
+      (key,value)=>MapEntry(key.toString(),(value as num).toDouble()),
+    ),
   );
 }
 
@@ -926,7 +940,8 @@ class AppState extends ChangeNotifier {
   void generateWeeklyPlan({bool save=true}) =>
       _nutritionGenerateWeeklyPlan(this, save: save);
 
-  Map<String,int> get shoppingTotals => _shoppingTotalsFor(this);
+  /// Planned shopping need in grams per food name (eggs: unit count).
+  Map<String,double> get shoppingTotals => _shoppingTotalsFor(this);
   void toggleShopping(String item,bool value){shoppingChecked[item]=value;notifyListeners();_save();}
   Map<String,double> get last7DayConsumption => _last7DayConsumptionFor(this);
 
@@ -991,9 +1006,18 @@ class AppState extends ChangeNotifier {
       }
     }
     if (existing != null) {
-      existing.quantity += quantity;
+      // Convert into the existing entry's unit instead of adding raw
+      // numbers across dimensions (e.g. 500 גרם bought must not become
+      // +500 יחידות). If conversion is impossible, keep the existing
+      // stock untouched rather than corrupting it.
+      FoodItem? food;
+      for(final candidate in allFoods){
+        if((foodId.isNotEmpty && candidate.id==foodId) ||
+            _sameFoodName(candidate.name,name)){ food=candidate; break; }
+      }
+      final converted=_convertQuantityUnit(quantity,unit,existing.unit,food);
+      if(converted!=null) existing.quantity += converted;
       if(foodId.isNotEmpty) existing.foodId=foodId;
-      existing.unit = unit;
       existing.category = category;
       existing.lowStockThreshold = lowStockThreshold;
     } else {

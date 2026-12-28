@@ -401,6 +401,12 @@ PlannedMeal _syntheticPlannedMeal(FoodItem food, String slotTitle) {
       food.name: 1,
       if (side.isNotEmpty) _sideShoppingKey: 1,
     },
+    // Exact portion grams so the smart shopping list can sum planned
+    // need in grams, the same dimension as consumption/pantry stock.
+    shoppingGrams: {
+      food.name: grams,
+      if (side.isNotEmpty) _sideShoppingKey: _sideVegetableGrams,
+    },
   );
 }
 

@@ -16,6 +16,14 @@ AI אמיתי (LLM, PR #47) כבר במיזוג — השורה הקודמת כא
 הוא commit `e2968c6` (PR #61), והרצת ה-CI האחרונה עליו עברה analyze, tests, build,
 פריסת production ובדיקות smoke של Appwrite וה-offline shell בהצלחה.
 
+**תיקון רשימת קניות חכמה (28.12.2026, ענף `fix/shopping-quantities-grams`):**
+כמויות הקניות חושבו בעבר מ-`MealEntry.quantity` בלי יחידה, כך ש-120 גרם
+שתועדו הפכו ל"120 חבילה". עכשיו צריכה, צורך מתוכנן ומלאי מזווה מומרים
+כולם לגרמים לפני ההשוואה (ביצים נשארות ביחידות/קרטונים), התצוגה בגרם/ק״ג/ליטר,
+ויש תקרת שפיות לצורך שבועי. נוסף `PlannedMeal.shoppingGrams` (שדה תוספתי;
+תפריטים ישנים בלעדיו מוערכים מהקלוריות). מלאי ידני ישן ביחידת "חבילה"
+שלא ניתן להמיר מאופס למזווה עם הסבר ב-`reason`, לא נמחק בשקט.
+
 **PR #61 (08.10.2026) — מעבר production מ-Supabase ל-Appwrite:** אתר ה-production
 ב-Cloudflare Pages נבנה עם `CLOUD_BACKEND=appwrite`. Appwrite Cloud בפרנקפורט
 (`https://fra.cloud.appwrite.io/v1`, project `6ac5fccb0004756daef1`) מספק Auth
