@@ -418,18 +418,36 @@ class HomeScreen extends StatelessWidget {
     AppState state,
     FoodItem food,
   ) {
-    final unit = food.units.keys.first;
-    state.addFood(food, 1, unit, fromHome: true);
+    final portion = food.defaultPortion;
+    state.addFood(food, portion.quantity, portion.unit, fromHome: true);
     Navigator.pop(sheetContext);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text('נוסף מהיר: ${food.name} · ${food.caloriesFor(unit, 1)} קל׳'),
+          content: Text(
+            'נוסף מהיר: ${food.name} · ${_portionLabel(food)} · '
+            '${food.caloriesFor(portion.unit, portion.quantity)} קל׳',
+          ),
           duration: const Duration(seconds: 2),
         ),
       );
   }
+}
+
+/// 'יחידה · 50 גרם' / '100 גרם' -- the unit and grams a snack tap will
+/// actually log, so the calories next to it are never a mystery number.
+String _portionLabel(FoodItem food) {
+  final portion = food.defaultPortion;
+  final grams = portion.grams.round();
+  if (portion.unit == 'גרם' || portion.unit == 'גרמים') {
+    return '$grams גרם';
+  }
+  final quantity = portion.quantity == portion.quantity.roundToDouble()
+      ? portion.quantity.round().toString()
+      : portion.quantity.toString();
+  final unitLabel = portion.quantity == 1 ? portion.unit : '$quantity ${portion.unit}';
+  return '$unitLabel · $grams גרם';
 }
 
 class _SnackOptionTile extends StatelessWidget {
@@ -440,9 +458,9 @@ class _SnackOptionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final unit = food.units.keys.first;
-    final calories = food.caloriesFor(unit, 1);
-    final protein = food.proteinFor(unit, 1);
+    final portion = food.defaultPortion;
+    final calories = food.caloriesFor(portion.unit, portion.quantity);
+    final protein = food.proteinFor(portion.unit, portion.quantity);
     return Material(
       color: AppTheme.softMint,
       borderRadius: BorderRadius.circular(16),
@@ -465,7 +483,7 @@ class _SnackOptionTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '$calories קל׳ · ${protein.toStringAsFixed(protein == protein.roundToDouble() ? 0 : 1)} גרם חלבון',
+                      '${_portionLabel(food)} · $calories קל׳ · ${protein.toStringAsFixed(protein == protein.roundToDouble() ? 0 : 1)} גרם חלבון',
                       style: TextStyle(fontSize: 12, color: AppTheme.warmMuted, fontWeight: FontWeight.w600),
                     ),
                   ],

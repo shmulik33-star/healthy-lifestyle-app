@@ -1,5 +1,10 @@
 enum KosherFoodType { meat, dairy, pareve }
 
+/// A sensible one-tap portion of a food: which household unit, how many of
+/// it, and the resulting grams. Used by quick-log surfaces (the snack
+/// sheet) that log without asking the user to pick a unit first.
+typedef FoodPortion = ({String unit, double quantity, double grams});
+
 enum KosherStatus { kosher, notKosher, unknown }
 
 const foodCategories = <String>[
@@ -85,6 +90,37 @@ class FoodItem {
   double fatFor(String unit, double quantity) =>
       gramsFor(unit, quantity) * fatPer100g / 100;
 
+  /// The portion a one-tap quick log should use. Never blindly the first
+  /// unit in [units]: a custom food whose first unit is 'גרם' (1g) used to
+  /// show as a 5-calorie snack and log a single gram. Instead pick the
+  /// household unit closest to a ~100g serving (log-scale, so 50g and 200g
+  /// are equally close), ignoring spoon/gram-sized units when a real
+  /// serving unit exists. When only tiny units exist, scale the quantity
+  /// up to a ~100g portion instead of logging one gram.
+  FoodPortion get defaultPortion {
+    final entries = units.entries.where((e) => e.value > 0).toList();
+    if (entries.isEmpty) {
+      return (unit: 'מנה', quantity: 1, grams: 100);
+    }
+    final servings = entries.where((e) => e.value >= 15).toList();
+    if (servings.isNotEmpty) {
+      servings.sort((a, b) {
+        double distance(double grams) =>
+            (grams / 100).abs() < 1 ? 100 / grams : grams / 100;
+        return distance(a.value).compareTo(distance(b.value));
+      });
+      final best = servings.first;
+      return (unit: best.key, quantity: 1, grams: best.value);
+    }
+    final largest = entries.reduce((a, b) => a.value >= b.value ? a : b);
+    final quantity = (100 / largest.value).ceilToDouble();
+    return (
+      unit: largest.key,
+      quantity: quantity,
+      grams: largest.value * quantity,
+    );
+  }
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
@@ -143,4 +179,66 @@ class FoodItem {
       barcode: json['barcode']?.toString(),
     );
   }
+}
+
+
+/// Plain-Hebrew sanity warnings for a hand-entered custom food, shown
+/// before saving so a typo (calories for a whole package typed as
+/// per-100g, a missing decimal point) doesn't quietly poison every
+/// future log. Warnings only -- the user can always save anyway, and
+/// existing foods are never altered automatically.
+List<String> foodSanityWarnings({
+  required double caloriesPer100g,
+  required double proteinPer100g,
+  required double carbsPer100g,
+  required double fatPer100g,
+  required double unitGrams,
+}) {
+  final warnings = <String>[];
+  if (caloriesPer100g <= 0) {
+    warnings.add('לא הוזנו קלוריות ל־100 גרם.');
+  } else if (caloriesPer100g > 900) {
+    warnings.add(
+      'הקלוריות ל־100 גרם גבוהות מאוד (${caloriesPer100g.round()}) — '
+      'אפילו שמן הוא כ־900. אולי הוזנו קלוריות לחבילה שלמה?',
+    );
+  }
+  final macros = {
+    'חלבון': proteinPer100g,
+    'פחמימות': carbsPer100g,
+    'שומן': fatPer100g,
+  };
+  macros.forEach((label, value) {
+    if (value < 0 || value > 100) {
+      warnings.add('$label ל־100 גרם לא יכול להיות ${value.round()} גרם.');
+    }
+  });
+  final macroTotal = proteinPer100g + carbsPer100g + fatPer100g;
+  if (macroTotal > 105) {
+    warnings.add(
+      'סך החלבון, הפחמימות והשומן הוא ${macroTotal.round()} גרם '
+      'ל־100 גרם מזון — יותר מהמזון עצמו.',
+    );
+  }
+  if (caloriesPer100g > 0 && macroTotal > 0) {
+    final macroCalories =
+        proteinPer100g * 4 + carbsPer100g * 4 + fatPer100g * 9;
+    final diff = (macroCalories - caloriesPer100g).abs();
+    if (diff > 60 && diff > caloriesPer100g * 0.45) {
+      warnings.add(
+        'הקלוריות (${caloriesPer100g.round()}) לא מסתדרות עם הערכים '
+        'התזונתיים (כ־${macroCalories.round()} קלוריות מהחלבון, '
+        'הפחמימות והשומן).',
+      );
+    }
+  }
+  if (unitGrams <= 0) {
+    warnings.add('משקל המידה הביתית חייב להיות גדול מאפס.');
+  } else if (unitGrams > 2000) {
+    warnings.add(
+      'המידה הביתית שוקלת ${unitGrams.round()} גרם — נשמע כמו חבילה '
+      'שלמה, לא מנה אחת.',
+    );
+  }
+  return warnings;
 }
