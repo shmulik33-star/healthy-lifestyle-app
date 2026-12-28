@@ -529,7 +529,16 @@ List<PlannedMeal> _weeklyPlanCandidates(
             (onlyType == null || food.type == onlyType),
       )
       .toList();
-  final pool = typeAllowed.isNotEmpty ? typeAllowed : kosherBase;
+  // Degenerate catalogs (e.g. no pareve food at all for a pareve-only
+  // dinner) relax [onlyType] first and keep [excludeTypes] -- a meat
+  // dinner after a meat lunch breaks only the screen's promise, while a
+  // dairy one would break separation itself.
+  final excludeOnly = kosherBase
+      .where((food) => !excludeTypes.contains(food.type))
+      .toList();
+  final pool = typeAllowed.isNotEmpty
+      ? typeAllowed
+      : (excludeOnly.isNotEmpty ? excludeOnly : kosherBase);
 
   PlannedMeal synthesize(FoodItem food) =>
       _syntheticPlannedMeal(state, food, slotTitle, slotTargetCalories);
@@ -591,8 +600,20 @@ double _plannedMealTargetFit(
 /// Ranking by recency instead of a binary in/out keeps tier 1 meaningful
 /// forever: the candidate least recently used always wins that tier, even
 /// after the whole pool has been through a full rotation.
+// The history key includes the slot title: lunch and dinner descriptions
+// are identical for the same main dish ('טופו, אורז מבושל, ירקות וסלט'),
+// and keying on description alone made a food used at lunch count as
+// "just used" at dinner too, starving the narrower pareve-dinner pool
+// into repeats. Legacy keys without the prefix simply never match.
+String _mealHistoryKey(PlannedMeal meal) => '${meal.title}|${meal.description}';
+
+/// The main dish's name: the first component of the synthesized
+/// description ('חזה עוף מבושל, אורז מבושל, ירקות וסלט' -> 'חזה עוף מבושל').
+String _plannedMealMainName(PlannedMeal meal) =>
+    meal.description.split(',').first.trim();
+
 int _lastUsedIndex(PlannedMeal meal, List<String> history) =>
-    history.lastIndexOf(meal.description);
+    history.lastIndexOf(_mealHistoryKey(meal));
 
 /// Whether any of [meal]'s shopping-list ingredients is a food the user has
 /// disliked (per [AppState.isFoodDisliked]).
@@ -651,11 +672,22 @@ PlannedMeal _pickPlannedMeal(
   List<String> history, {
   required double targetCalories,
   required double targetProtein,
+  Set<String> avoidMainNames = const {},
 }) {
   final undisliked = options
       .where((meal) => !_plannedMealHasDislikedIngredient(state, meal))
       .toList();
-  final candidates = undisliked.isNotEmpty ? undisliked : options;
+  var candidates = undisliked.isNotEmpty ? undisliked : options;
+
+  // Same-day variety: prefer a main dish that hasn't already anchored an
+  // earlier slot today (חזה עוף בבוקר וגם בצהריים), unless that would
+  // empty the pool.
+  if (avoidMainNames.isNotEmpty) {
+    final fresh = candidates
+        .where((meal) => !avoidMainNames.contains(_plannedMealMainName(meal)))
+        .toList();
+    if (fresh.isNotEmpty) candidates = fresh;
+  }
 
   final leastRecentRank = candidates
       .map((meal) => _lastUsedIndex(meal, history))
@@ -676,7 +708,7 @@ PlannedMeal _pickPlannedMeal(
   );
 
   final chosen = pool.first;
-  history.add(chosen.description);
+  history.add(_mealHistoryKey(chosen));
   return chosen;
 }
 
@@ -721,6 +753,7 @@ void _nutritionGenerateWeeklyPlan(AppState state, {bool save = true}) {
     String slotTitle, {
     Set<KosherFoodType> excludeTypes = const {},
     KosherFoodType? onlyType,
+    Set<String> avoidMainNames = const {},
   }) {
     final share = _slotShare(slotTitle);
     return _pickPlannedMeal(
@@ -735,6 +768,7 @@ void _nutritionGenerateWeeklyPlan(AppState state, {bool save = true}) {
       history,
       targetCalories: targetCalories * share,
       targetProtein: targetProtein * share,
+      avoidMainNames: avoidMainNames,
     );
   }
 
@@ -748,13 +782,20 @@ void _nutritionGenerateWeeklyPlan(AppState state, {bool save = true}) {
     // would otherwise empty a slot's pool entirely. Only while separation
     // is enabled in the profile (see above).
     final excludeTypes = <KosherFoodType>{};
+    final todayMains = <String>{};
 
     final breakfast = pickSlot('בוקר', excludeTypes: excludeTypes);
+    todayMains.add(_plannedMealMainName(breakfast));
     if (separationActive && breakfast.type == KosherFoodType.meat) {
       excludeTypes.add(KosherFoodType.dairy);
     }
 
-    final lunch = pickSlot('צהריים', excludeTypes: excludeTypes);
+    final lunch = pickSlot(
+      'צהריים',
+      excludeTypes: excludeTypes,
+      avoidMainNames: todayMains,
+    );
+    todayMains.add(_plannedMealMainName(lunch));
     if (separationActive && lunch.type == KosherFoodType.meat) {
       excludeTypes.add(KosherFoodType.dairy);
     }
@@ -769,12 +810,18 @@ void _nutritionGenerateWeeklyPlan(AppState state, {bool save = true}) {
       onlyType: separationActive && lunch.type == KosherFoodType.meat
           ? KosherFoodType.pareve
           : null,
+      avoidMainNames: todayMains,
     );
+    todayMains.add(_plannedMealMainName(dinner));
     if (separationActive && dinner.type == KosherFoodType.meat) {
       excludeTypes.add(KosherFoodType.dairy);
     }
 
-    final snack = pickSlot('נשנוש', excludeTypes: excludeTypes);
+    final snack = pickSlot(
+      'נשנוש',
+      excludeTypes: excludeTypes,
+      avoidMainNames: todayMains,
+    );
 
     state.weeklyPlan.add(
       PlannedDay(day: days[i], meals: [breakfast, lunch, dinner, snack]),
