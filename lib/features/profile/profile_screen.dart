@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../shared/models/app_state.dart';
 import 'cloud_sync_screen.dart';
+import 'cloud_sync_service.dart';
+import 'privacy_screen.dart';
 import 'profile_goals_store.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -85,6 +87,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
     super.dispose();
   }
 
+  Future<void> _confirmSignOut() async {
+    // useRootNavigator:false -- this screen uses a non-root Navigator
+    // (rule #14), so a root dialog would be popped from the wrong stack.
+    final confirmed=await showDialog<bool>(
+      context:context,
+      useRootNavigator:false,
+      builder:(dialogContext)=>AlertDialog(
+        title:const Text('להתנתק מהחשבון?'),
+        content:const Text(
+          'העותק המקומי של הנתונים נשאר במכשיר הזה. כדי להמשיך תצטרך להתחבר שוב.',
+        ),
+        actions:[
+          TextButton(
+            onPressed:()=>Navigator.pop(dialogContext,false),
+            child:const Text('ביטול'),
+          ),
+          FilledButton(
+            onPressed:()=>Navigator.pop(dialogContext,true),
+            child:const Text('התנתק'),
+          ),
+        ],
+      ),
+    );
+    if(confirmed!=true) return;
+    await CloudSyncService.signOut();
+  }
+
   @override
   Widget build(BuildContext context){
     final s=AppStateScope.of(context);
@@ -128,6 +157,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 context,
                 MaterialPageRoute(builder:(_)=>CloudSyncScreen(state:s)),
               ),
+            ),
+          ),
+          Card(
+            child:ListTile(
+              leading:const Icon(Icons.privacy_tip_outlined),
+              title:const Text('פרטיות ונתונים'),
+              subtitle:const Text('מה נשמר, מה נשלח ולאן.'),
+              trailing:const Icon(Icons.chevron_left),
+              onTap:()=>Navigator.push(
+                context,
+                MaterialPageRoute(builder:(_)=>const PrivacyScreen()),
+              ),
+            ),
+          ),
+          Card(
+            child:ListTile(
+              leading:const Icon(Icons.logout),
+              title:const Text('התנתקות'),
+              subtitle:const Text('הנתונים נשארים במכשיר הזה.'),
+              onTap:_confirmSignOut,
             ),
           ),
           const SizedBox(height:12),
@@ -248,7 +297,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           Text('תזכורת שתייה',style:Theme.of(context).textTheme.titleMedium),
           const SizedBox(height:6),
           const Text(
-            'תזכורת בתוך האפליקציה בלבד, כשהיא פתוחה — לא התראת push, ולא פועלת ברקע.',
+            'תזכורת בתוך האפליקציה בלבד, כשהיא פתוחה — לא התראה לטלפון, ולא פועלת ברקע.',
           ),
           const SizedBox(height:8),
           Wrap(

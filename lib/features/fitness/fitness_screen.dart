@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../shared/models/app_state.dart';
+import '../../shared/models/equipment_names.dart';
 import '../equipment/equipment_screen.dart';
 import '../equipment/equipment_workout.dart';
 import 'fitness_ai_service.dart';
@@ -48,7 +49,7 @@ class _FitnessScreenState extends State<FitnessScreen> {
         final availableEquipment = <String>[
           ...state.equipment.entries
               .where((entry) => entry.value)
-              .map((entry) => entry.key),
+              .map((entry) => equipmentDisplayName(entry.key)),
           ...customEquipment.where((item) => item.available).map((item) => item.name),
         ];
         final completedCount = state.workoutCompleted
@@ -234,7 +235,7 @@ class _FitnessScreenState extends State<FitnessScreen> {
                                     ),
                                     _InfoChip(
                                       icon: Icons.precision_manufacturing_outlined,
-                                      text: exercise.equipment,
+                                      text: equipmentDisplayName(exercise.equipment),
                                     ),
                                   ],
                                 ),
@@ -280,7 +281,7 @@ class _FitnessScreenState extends State<FitnessScreen> {
               child: Padding(
                 padding: EdgeInsets.all(14),
                 child: Text(
-                  'ציוד שהוספת יכול להשתלב אוטומטית כאשר ניתן לזהות בבטחה תרגיל מתאים. ציוד כללי יותר נשמר כזמין, ובהמשך נוסיף מיפוי חכם וזיהוי בצילום.',
+                  'ציוד שהוספת יכול להשתלב אוטומטית כאשר ניתן לזהות בבטחה תרגיל מתאים. ציוד כללי יותר נשמר כזמין.',
                 ),
               ),
             ),
@@ -367,7 +368,7 @@ class _FitnessScreenState extends State<FitnessScreen> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('חלופה לתרגיל'),
         content: Text(
-          'במקום ${exercise.name}, אפשר לבצע ${alt!.name}: ${alt.sets} סטים × ${alt.reps} חזרות. ציוד: ${alt.equipment}.',
+          'במקום ${exercise.name}, אפשר לבצע ${alt!.name}: ${alt.sets} סטים × ${alt.reps} חזרות. ציוד: ${equipmentDisplayName(alt.equipment)}.',
         ),
         actions: [
           TextButton(

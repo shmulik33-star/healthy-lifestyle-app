@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../shared/models/app_state.dart';
+import '../../shared/models/equipment_names.dart';
 import '../profile/profile_goals_store.dart';
 
 /// First-run onboarding wizard: welcome -> goals -> basic profile ->
@@ -261,7 +262,7 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
           runSpacing: 10,
           children: widget.state.equipment.entries.map((entry) {
             return FilterChip(
-              label: Text(entry.key),
+              label: Text(equipmentDisplayName(entry.key)),
               selected: entry.value,
               labelStyle: entry.value
                   ? const TextStyle(color: Colors.white, fontFamily: 'Rubik', fontSize: 13.5, fontWeight: FontWeight.w500)

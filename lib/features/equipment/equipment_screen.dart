@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../shared/models/app_state.dart';
+import '../../shared/models/equipment_names.dart';
 import 'equipment_item.dart';
 import 'equipment_photo_flow.dart';
 import 'equipment_workout.dart';
@@ -56,7 +57,7 @@ class _EquipmentScreenState extends State<EquipmentScreen> {
                     .map(
                       (entry) => CheckboxListTile(
                         value: entry.value,
-                        title: Text(entry.key),
+                        title: Text(equipmentDisplayName(entry.key)),
                         onChanged: (value) =>
                             state.toggleEquipment(entry.key, value ?? false),
                       ),
