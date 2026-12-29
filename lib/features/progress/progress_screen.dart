@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../shared/models/app_state.dart';
+import 'progress_summary.dart';
+import 'weight_chart.dart';
 
 class ProgressScreen extends StatelessWidget {
   const ProgressScreen({super.key, required this.state});
@@ -19,6 +21,7 @@ class ProgressScreen extends StatelessWidget {
         // weight redistributed among the remaining three so the score stays
         // consistent with what's actually displayed.
         final score = (nutrition * .5 + workout * .3 + water * .2).round();
+        final summary = WeeklySummary.of(state);
         final history = ([...state.weights]
               ..sort((a, b) => b.date.compareTo(a.date)))
             .take(8)
@@ -52,68 +55,120 @@ class ProgressScreen extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.all(20),
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('ציון עקביות יומי'),
-                      const SizedBox(height: 4),
                       Text(
-                        '$score%',
-                        key: const Key('consistency_score'),
-                        style: const TextStyle(
-                          fontSize: 48,
-                          fontWeight: FontWeight.w900,
-                        ),
+                        'מה עשית השבוע',
+                        style: Theme.of(context).textTheme.titleMedium,
                       ),
-                      Text(
-                        'משקל נוכחי: ${state.currentWeight.toStringAsFixed(1)} ק״ג · '
-                        'יעד: ${state.targetWeight.toStringAsFixed(1)} ק״ג',
-                        textAlign: TextAlign.center,
+                      const SizedBox(height: 10),
+                      if (summary.isEmpty)
+                        const Text('השבוע רק מתחיל. כל צעד קטן נחשב.')
+                      else ...[
+                        if (summary.mealDays > 0)
+                          _weekLine(Icons.restaurant_outlined,
+                              'תיעדת אוכל ב־${summary.mealDays} ימים'),
+                        if (summary.workoutDays > 0)
+                          _weekLine(Icons.fitness_center,
+                              'התאמנת ב־${summary.workoutDays} ימים'),
+                        if (summary.weighIns > 0)
+                          _weekLine(Icons.monitor_weight_outlined,
+                              'שקלת את עצמך ${summary.weighIns} פעמים'),
+                      ],
+                      const SizedBox(height: 12),
+                      Container(
+                        key: const Key('next_step'),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.secondaryContainer,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.flag_outlined),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'הצעד הבא: ${summary.nextStep(hasAnyWeight: state.weights.isNotEmpty)}',
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
                 ),
               ),
               const SizedBox(height: 12),
-              Card(child: ListTile(
-                leading: const CircleAvatar(child: Icon(Icons.trending_down)),
-                title: const Text('מגמת משקל'),
-                subtitle: Text(state.weightTrend),
-              )),
-              const SizedBox(height: 8),
-              _progressRow(context, 'תזונה', nutrition),
-              _progressRow(context, 'אימון', workout),
-              _progressRow(context, 'מים', water),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (state.weights.isEmpty) ...[
+                        const Text(
+                          'כאן יופיע גרף המשקל שלך.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 10),
+                        FilledButton.icon(
+                          key: const Key('add_first_weight'),
+                          onPressed: () => _addWeight(context),
+                          icon: const Icon(Icons.add),
+                          label: const Text('הוסף שקילה ראשונה'),
+                        ),
+                      ] else ...[
+                        Text(
+                          'משקל נוכחי: ${state.currentWeight.toStringAsFixed(1)} ק״ג · '
+                          'יעד: ${state.targetWeight.toStringAsFixed(1)} ק״ג',
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(state.weightTrend, textAlign: TextAlign.center),
+                      ],
+                      if (state.weights.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        WeightChart(entries: state.weights),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('היום'),
+                      const SizedBox(height: 4),
+                      // A score of 0 early in the day reads as failure, so
+                      // it is only shown once there is something to count.
+                      Text(
+                        score > 0 ? '$score% מהיעדים היומיים' : 'היום רק מתחילים',
+                        key: const Key('consistency_score'),
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      if (nutrition > 0) _progressRow(context, 'תזונה', nutrition),
+                      if (workout > 0) _progressRow(context, 'אימון', workout),
+                      if (water > 0) _progressRow(context, 'מים', water),
+                    ],
+                  ),
+                ),
+              ),
+              if (history.isNotEmpty) ...[
               const SizedBox(height: 18),
               Text(
                 'היסטוריית שקילות',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: 8),
-              if (history.isEmpty)
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(18),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'עדיין אין שקילות שמורות.',
-                          style: TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        const SizedBox(height: 6),
-                        const Text(
-                          'הוסף שקילה ראשונה כדי להתחיל לראות מגמה לאורך זמן.',
-                        ),
-                        const SizedBox(height: 12),
-                        FilledButton.icon(
-                          onPressed: () => _addWeight(context),
-                          icon: const Icon(Icons.add),
-                          label: const Text('הוסף שקילה'),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-              else
                 ...history.map(
                   (entry) => Padding(
                     padding: const EdgeInsets.only(bottom: 8),
@@ -130,12 +185,24 @@ class ProgressScreen extends StatelessWidget {
                     ),
                   ),
                 ),
+              ],
             ],
           ),
         );
       },
     );
   }
+
+  static Widget _weekLine(IconData icon, String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Row(
+          children: [
+            Icon(icon, size: 20),
+            const SizedBox(width: 8),
+            Expanded(child: Text(text)),
+          ],
+        ),
+      );
 
   static int _percent(num current, num target) {
     if (target <= 0) return 0;
