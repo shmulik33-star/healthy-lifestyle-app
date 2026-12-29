@@ -139,6 +139,12 @@ class PlannedDay {
   factory PlannedDay.fromJson(Map<String,dynamic> j)=>PlannedDay(day:j['day']??'',meals:((j['meals'] as List?)??[]).map((e)=>PlannedMeal.fromJson(Map<String,dynamic>.from(e))).toList());
 }
 
+/// Outcome of [AppState.addPantryItem]. [unitMismatch] means an item with
+/// that name already exists in a unit that cannot be converted safely, so
+/// nothing was changed (the caller must tell the user instead of silently
+/// dropping the quantity or creating a duplicate).
+enum PantryAddResult { added, merged, unitMismatch }
+
 class PantryItem {
   PantryItem({
     required this.id,
@@ -985,7 +991,25 @@ class AppState extends ChangeNotifier {
 
   PantryItem? pantryByName(String name) => _pantryByExactName(this, name);
 
-  void addPantryItem(
+  /// Finds the pantry entry that [name] (or [foodId]) refers to. Food id
+  /// first; the exact normalized name is only the fallback (rule #6). When
+  /// the new name has no unique catalog id, an equal-named entry still
+  /// matches even if that entry carries an id -- otherwise the same product
+  /// was added twice (once with an id, once without).
+  PantryItem? pantryItemNamed(String name,{String foodId=''}){
+    if(foodId.isEmpty){
+      foodId=_foodIdForUniqueName(name);
+    }
+    for(final p in pantryItems){
+      final isSame=foodId.isNotEmpty
+          ? (p.foodId.isNotEmpty ? p.foodId==foodId : _sameFoodName(p.name,name))
+          : _sameFoodName(p.name,name);
+      if(isSame) return p;
+    }
+    return null;
+  }
+
+  PantryAddResult addPantryItem(
     String name,
     double quantity,
     String unit,
@@ -996,49 +1020,41 @@ class AppState extends ChangeNotifier {
     if(foodId.isEmpty){
       foodId=_foodIdForUniqueName(name);
     }
-    PantryItem? existing;
-    for(final p in pantryItems){
-      final isSame=foodId.isNotEmpty
-          ? (p.foodId.isNotEmpty ? p.foodId==foodId : _sameFoodName(p.name,name))
-          : (p.foodId.isEmpty && _sameFoodName(p.name,name));
-      if(isSame){
-        existing=p;
-        break;
-      }
-    }
+    final existing=pantryItemNamed(name,foodId:foodId);
     if (existing != null) {
       // Convert into the existing entry's unit instead of adding raw
       // numbers across dimensions (e.g. 500 גרם bought must not become
-      // +500 יחידות). If conversion is impossible, keep the existing
-      // stock untouched rather than corrupting it.
+      // +500 יחידות). If conversion is impossible, change nothing and say
+      // so -- never drop the quantity silently or create a duplicate.
       FoodItem? food;
       for(final candidate in allFoods){
         if((foodId.isNotEmpty && candidate.id==foodId) ||
             _sameFoodName(candidate.name,name)){ food=candidate; break; }
       }
       final converted=_convertQuantityUnit(quantity,unit,existing.unit,food);
-      if(converted!=null) existing.quantity += converted;
+      if(converted==null) return PantryAddResult.unitMismatch;
+      existing.quantity += converted;
       if(foodId.isNotEmpty) existing.foodId=foodId;
-      // Adding stock must not clobber what the user configured: a custom
-      // category stays (only filled when empty) and the threshold changes
-      // only when the caller passes one explicitly (the pantry form does).
+      // Adding stock to an existing item is stock only: its category and
+      // alert threshold stay as the user set them (the threshold is edited
+      // through updatePantryItem). A category is only filled when empty.
       if (existing.category.isEmpty) existing.category = category;
-      if (lowStockThreshold != null) {
-        existing.lowStockThreshold = lowStockThreshold;
-      }
-    } else {
-      pantryItems.add(PantryItem(
-        id: DateTime.now().microsecondsSinceEpoch.toString(),
-        foodId: foodId,
-        name: name,
-        quantity: quantity,
-        unit: unit,
-        category: category,
-        lowStockThreshold: lowStockThreshold ?? 1,
-      ));
+      notifyListeners();
+      _save();
+      return PantryAddResult.merged;
     }
+    pantryItems.add(PantryItem(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      foodId: foodId,
+      name: name,
+      quantity: quantity,
+      unit: unit,
+      category: category,
+      lowStockThreshold: lowStockThreshold ?? 1,
+    ));
     notifyListeners();
     _save();
+    return PantryAddResult.added;
   }
 
   void updatePantryItem(
@@ -1113,10 +1129,14 @@ class AppState extends ChangeNotifier {
 
   void addPurchasedShoppingToPantry() {
     final bought = shoppingItems.where((x) => x.checked).toList();
+    final unconvertible = <ShoppingItem>{};
     for (final item in bought) {
-      addPantryItem(item.name, item.quantity, item.unit, item.category);
+      final r = addPantryItem(item.name, item.quantity, item.unit, item.category);
+      // A purchase that cannot be converted into the pantry's unit stays on
+      // the shopping list rather than vanishing.
+      if (r == PantryAddResult.unitMismatch) unconvertible.add(item);
     }
-    shoppingItems.removeWhere((x) => x.checked);
+    shoppingItems.removeWhere((x) => x.checked && !unconvertible.contains(x));
     notifyListeners();
     _save();
   }
