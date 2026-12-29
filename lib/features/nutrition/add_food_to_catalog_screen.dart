@@ -474,7 +474,7 @@ class _AddFoodToCatalogScreenState extends State<AddFoodToCatalogScreen> {
           ],
           const SizedBox(height: 16),
           const Text('פרטי המזון', style: TextStyle(fontWeight: FontWeight.w800)),
-          const SizedBox(height: 8),
+          const SizedBox(height: 16),
           TextField(
             key: const Key('add_food_name_field'),
             controller: name,
@@ -531,7 +531,7 @@ class _AddFoodToCatalogScreenState extends State<AddFoodToCatalogScreen> {
             'ערכים ל־100 גרם',
             style: TextStyle(fontWeight: FontWeight.w800),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 16),
           Row(
             children: [
               Expanded(child: _num(calories, 'קלוריות')),
@@ -551,7 +551,7 @@ class _AddFoodToCatalogScreenState extends State<AddFoodToCatalogScreen> {
             'מידה ביתית ראשונה',
             style: TextStyle(fontWeight: FontWeight.w800),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 16),
           Row(
             children: [
               Expanded(

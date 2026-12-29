@@ -4,6 +4,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 
 import '../../shared/models/app_state.dart';
+import '../../shared/models/equipment_names.dart';
 
 /// Default rest duration between sets (spec section 0/6 originally proposed
 /// 90s; lowered to 60s per user sign-off in the PR discussion). Tapping a
@@ -173,7 +174,7 @@ class _SetLoggingSheetState extends State<SetLoggingSheet> {
           children: [
             Text(widget.exercise.name, style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
-            Text('${widget.exercise.sets} סטים × ${widget.exercise.reps} חזרות · ${widget.exercise.equipment}'),
+            Text('${widget.exercise.sets} סטים × ${widget.exercise.reps} חזרות · ${equipmentDisplayName(widget.exercise.equipment)}'),
             const SizedBox(height: 16),
             if (resting)
               _RestTimerCard(
