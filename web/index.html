@@ -84,6 +84,27 @@
   -->
   <script src="flutter_bootstrap.js" async></script>
   <script>
+    // Flutter's web engine adds a hidden "Enable accessibility" button
+    // (flt-semantics-placeholder) with a hardcoded English label that
+    // screen-reader and keyboard users reach first. The engine offers no
+    // option to localize it, so translate its label once it exists. The
+    // button itself and what it does are untouched.
+    (function () {
+      var HE = 'הפעל נגישות';
+      function translate() {
+        var el = document.querySelector('flt-semantics-placeholder');
+        if (el && el.getAttribute('aria-label') !== HE) {
+          el.setAttribute('aria-label', HE);
+        }
+        return !!el;
+      }
+      if (translate()) return;
+      var observer = new MutationObserver(function () {
+        if (translate()) observer.disconnect();
+      });
+      observer.observe(document.documentElement, { childList: true, subtree: true });
+    })();
+
     window.addEventListener('flutter-first-frame', function () {
       var splash = document.getElementById('splash');
       if (splash) splash.remove();
