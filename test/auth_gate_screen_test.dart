@@ -23,6 +23,9 @@ void main() {
 
     await tester.enterText(find.byKey(const Key('auth_gate_email')), 'not-an-email');
     await tester.enterText(find.byKey(const Key('auth_gate_password')), '123456');
+    // The value proposition pushes the buttons below the default 600px
+    // test viewport, so scroll them into view first.
+    await tester.ensureVisible(find.byKey(const Key('auth_gate_sign_in')));
     await tester.tap(find.byKey(const Key('auth_gate_sign_in')));
     await tester.pump();
 
@@ -34,6 +37,9 @@ void main() {
 
     await tester.enterText(find.byKey(const Key('auth_gate_email')), 'user@example.com');
     await tester.enterText(find.byKey(const Key('auth_gate_password')), '123');
+    // The value proposition pushes the buttons below the default 600px
+    // test viewport, so scroll them into view first.
+    await tester.ensureVisible(find.byKey(const Key('auth_gate_sign_up')));
     await tester.tap(find.byKey(const Key('auth_gate_sign_up')));
     await tester.pump();
 
@@ -45,5 +51,21 @@ void main() {
 
     expect(find.byKey(const Key('auth_gate_sign_in')), findsOneWidget);
     expect(find.byKey(const Key('auth_gate_sign_up')), findsOneWidget);
+  });
+
+  testWidgets('shows the value proposition above the form', (tester) async {
+    await tester.pumpWidget(wrap());
+
+    expect(find.byKey(const Key('auth_gate_value_headline')), findsOneWidget);
+    expect(find.text(AuthValueProposition.headline), findsOneWidget);
+    for (final (_, text) in AuthValueProposition.points) {
+      expect(find.text(text), findsOneWidget);
+    }
+    // Display only: sign-in is still required, there is no guest entry.
+    expect(find.textContaining('בלי הרשמה'), findsNothing);
+    expect(
+      tester.getTopLeft(find.byKey(const Key('auth_gate_value_headline'))).dy,
+      lessThan(tester.getTopLeft(find.byKey(const Key('auth_gate_email'))).dy),
+    );
   });
 }

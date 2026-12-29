@@ -199,18 +199,15 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
                     style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 4),
-                  const Text(
-                    'ברוכים הבאים',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 8),
+                  const AuthValueProposition(),
+                  const SizedBox(height: 20),
                   const Text(
                     'יש להתחבר או להירשם כדי להמשיך. '
                     'לאחר ההתחברות הראשונה תישארו מחוברים אוטומטית.',
                     textAlign: TextAlign.center,
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
                   TextField(
                     key: const Key('auth_gate_email'),
                     controller: _email,
@@ -275,6 +272,48 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// One warm sentence plus three short points shown above the sign-in form,
+/// so a first-time visitor sees what the app gives them before being asked
+/// for an account. Display only -- sign-in stays mandatory (rule #16).
+class AuthValueProposition extends StatelessWidget {
+  const AuthValueProposition({super.key});
+
+  static const headline = 'אוכלים טוב, מתאמנים בכיף, עם כשרות שמתאימה לך';
+  static const points = <(IconData, String)>[
+    (Icons.calendar_month_outlined, 'תפריט שבועי לפי היעד שלך'),
+    (Icons.rule_folder_outlined, 'הפרדת בשר/חלב וזמני המתנה לפי ההגדרות שלך'),
+    (Icons.chat_bubble_outline, 'מאמן AI בעברית'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          headline,
+          key: Key('auth_gate_value_headline'),
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, height: 1.3),
+        ),
+        const SizedBox(height: 14),
+        for (final (icon, text) in points)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              children: [
+                Icon(icon, size: 20, color: scheme.primary),
+                const SizedBox(width: 10),
+                Expanded(child: Text(text)),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }
