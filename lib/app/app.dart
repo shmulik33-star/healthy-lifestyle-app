@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import '../core/theme/app_theme.dart';
 import 'app_state_gate.dart';
+import 'max_content_width.dart';
 import 'root_messenger.dart';
 import 'shell.dart';
 
@@ -27,7 +28,9 @@ class HealthyLifestyleApp extends StatelessWidget {
       // see that file for why this moved out of the old AppShell.
       builder: (context, child) => Directionality(
         textDirection: TextDirection.rtl,
-        child: AppStateGate(child: child ?? const SizedBox.shrink()),
+        child: MaxContentWidth(
+          child: AppStateGate(child: child ?? const SizedBox.shrink()),
+        ),
       ),
       routerConfig: appRouter,
     );
