@@ -1,6 +1,20 @@
 import 'package:flutter/material.dart';
 import '../../shared/models/app_state.dart';
 
+/// Strong warning color for low stock (the theme's teal/navy read as calm,
+/// so an empty pantry did not stand out).
+const Color pantryLowStockColor = Color(0xFFD9480F);
+
+/// "מתחת לסף" only when strictly below; exactly at the threshold the item
+/// is low too, but "below" would be wrong.
+String pantryLowStockMessage(PantryItem item) {
+  final threshold =
+      '${PantryScreen.formatAmount(item.lowStockThreshold)} ${item.unit}';
+  return item.quantity < item.lowStockThreshold
+      ? 'מלאי נמוך — מתחת לסף של $threshold'
+      : 'מלאי נמוך — בסף של $threshold';
+}
+
 class PantryScreen extends StatelessWidget {
   const PantryScreen({super.key});
 
@@ -84,23 +98,38 @@ class PantryScreen extends StatelessWidget {
                   (item) => Card(
                     child: ListTile(
                       leading: CircleAvatar(
+                        backgroundColor: item.isLow
+                            ? pantryLowStockColor.withValues(alpha: 0.14)
+                            : null,
                         child: Icon(
                           item.isLow
                               ? Icons.warning_amber_rounded
                               : Icons.inventory_2_outlined,
+                          color: item.isLow ? pantryLowStockColor : null,
                         ),
                       ),
                       title: Text(item.name),
                       // The threshold is only worth showing once it is
                       // actually triggered; on healthy stock it read like
                       // an active warning under every item.
-                      subtitle: Text(
-                        item.isLow
-                            ? '${_fmt(item.quantity)} ${item.unit}\n'
-                                'מלאי נמוך — מתחת לסף של '
-                                '${_fmt(item.lowStockThreshold)} ${item.unit}'
-                            : '${_fmt(item.quantity)} ${item.unit}',
-                      ),
+                      subtitle: item.isLow
+                          ? Text.rich(
+                              TextSpan(
+                                children: [
+                                  TextSpan(
+                                    text: '${_fmt(item.quantity)} ${item.unit}\n',
+                                  ),
+                                  TextSpan(
+                                    text: pantryLowStockMessage(item),
+                                    style: const TextStyle(
+                                      color: pantryLowStockColor,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          : Text('${_fmt(item.quantity)} ${item.unit}'),
                       isThreeLine: item.isLow,
                       trailing: PopupMenuButton<String>(
                         onSelected: (v) {
@@ -189,6 +218,8 @@ class PantryScreen extends StatelessWidget {
           : '',
     );
 
+    String? formError;
+
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -198,6 +229,17 @@ class PantryScreen extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (formError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Text(
+                      formError!,
+                      style: const TextStyle(
+                        color: pantryLowStockColor,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
                 TextField(
                   controller: name,
                   decoration: const InputDecoration(labelText: 'שם המוצר'),
@@ -218,7 +260,7 @@ class PantryScreen extends StatelessWidget {
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   decoration: const InputDecoration(
-                    labelText: 'התראה כשנשאר פחות מ־',
+                    labelText: 'התראה כשהמלאי בסף או מתחתיו',
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -272,13 +314,23 @@ class PantryScreen extends StatelessWidget {
                         : category;
 
                 if (item == null) {
-                  state.addPantryItem(
+                  final result = state.addPantryItem(
                     n,
                     q,
                     u,
                     finalCategory,
                     lowStockThreshold: threshold,
                   );
+                  if (result == PantryAddResult.unitMismatch) {
+                    final current = state.pantryItemNamed(n);
+                    setLocal(() {
+                      formError = 'כבר יש "${current?.name ?? n}" במזווה '
+                          'ביחידה "${current?.unit ?? ''}", ואי אפשר להמיר '
+                          'אליה מ"$u" אוטומטית. השתמש באותה יחידה, או ערוך '
+                          'את הפריט הקיים.';
+                    });
+                    return;
+                  }
                 } else {
                   state.updatePantryItem(
                     item,
@@ -305,6 +357,8 @@ class PantryScreen extends StatelessWidget {
     customCategory.dispose();
   }
 
-  static String _fmt(double v) =>
+  static String formatAmount(double v) =>
       v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
+
+  static String _fmt(double v) => formatAmount(v);
 }
