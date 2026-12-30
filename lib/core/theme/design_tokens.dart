@@ -86,6 +86,8 @@ const hebrewWeekdayNames = [
   'שבת',
 ];
 
+const hebrewWeekdayLetters = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'];
+
 const hebrewMonthNames = [
   'בינואר',
   'בפברואר',

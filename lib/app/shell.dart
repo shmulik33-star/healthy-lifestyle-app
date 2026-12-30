@@ -52,7 +52,10 @@ final GoRouter appRouter = GoRouter(
         StatefulShellBranch(routes: [
           GoRoute(
             path: '/progress',
-            builder: (context, state) => ProgressScreen(state: AppStateScope.of(context)),
+            builder: (context, state) => ProgressScreen(
+              state: AppStateScope.of(context),
+              onNavigate: (i) => StatefulNavigationShell.of(context).goBranch(i),
+            ),
           ),
         ]),
         StatefulShellBranch(routes: [
