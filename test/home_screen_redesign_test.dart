@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:healthy_lifestyle_stage9/features/equipment/equipment_workout.dart';
 import 'package:healthy_lifestyle_stage9/features/home/home_plan.dart';
 import 'package:healthy_lifestyle_stage9/features/home/home_screen.dart';
 import 'package:healthy_lifestyle_stage9/shared/models/app_state.dart';
@@ -99,6 +100,33 @@ void main() {
     expect(state.caloriesEaten, greaterThan(0));
     final after = nextPlannedMeal(state).meal;
     expect(after, isNot(same(first)));
+  });
+
+  testWidgets('"אכלתי" logs exactly the calories the card promised, salad included', (tester) async {
+    _useTallTestSurface(tester);
+    final state = AppState();
+    final planned = nextPlannedMeal(state).meal!;
+    await tester.pumpWidget(wrap(state));
+    expect(find.textContaining('${planned.calories}'), findsWidgets);
+
+    final before = state.caloriesEaten;
+    await tester.tap(find.text('✓ אכלתי'));
+    await tester.pumpAndSettle();
+
+    expect(state.caloriesEaten - before, planned.calories);
+  });
+
+  testWidgets('home shows the same exercises and minutes as the fitness screen', (tester) async {
+    _useTallTestSurface(tester);
+    final state = AppState();
+    state.sessionAiWorkout = null;
+    final shown = EquipmentWorkoutBuilder.shownFor(state);
+    await tester.pumpWidget(wrap(state));
+    expect(
+      find.text('כ־${EquipmentWorkoutBuilder.estimatedMinutes(shown)} דקות'),
+      findsOneWidget,
+    );
+    expect(find.text('${shown.length} תרגילים'), findsOneWidget);
   });
 
   testWidgets('with no plan for today the card is an inviting empty state, not a broken card', (tester) async {

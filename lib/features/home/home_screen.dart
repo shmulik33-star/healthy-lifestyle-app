@@ -5,6 +5,7 @@ import '../../core/theme/design_tokens.dart';
 import '../../shared/models/app_state.dart';
 import '../../shared/models/food.dart';
 import '../kosher/kosher_card.dart';
+import '../equipment/equipment_workout.dart';
 import '../nutrition/add_food_to_catalog_screen.dart';
 import '../nutrition/add_meal_sheet.dart';
 import '../profile/profile_screen.dart';
@@ -302,9 +303,9 @@ class HomeScreen extends StatelessWidget {
       );
 
   void _eatPlanned(BuildContext context, AppState state, PlannedMeal meal) {
-    final logged = logPlannedMeal(state, meal);
+    final loggedCalories = logPlannedMeal(state, meal);
     final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
-    if (logged == 0) {
+    if (loggedCalories == 0) {
       messenger.showSnackBar(const SnackBar(
         content: Text('לא הצלחתי לתעד את המנה אוטומטית, אפשר להוסיף אותה ידנית.'),
       ));
@@ -312,14 +313,15 @@ class HomeScreen extends StatelessWidget {
       return;
     }
     messenger.showSnackBar(SnackBar(
-      content: Text('תועד: ${plannedMealTitle(meal)} · ${meal.calories} קק״ל'),
+      content: Text('תועד: ${plannedMealTitle(meal)} · $loggedCalories קק״ל'),
       duration: const Duration(seconds: 2),
     ));
   }
 
   Widget _workoutCard(BuildContext context, AppState state) {
-    final workout = state.todayWorkout;
-    final minutes = workout.fold<int>(0, (sum, e) => sum + e.sets * 3);
+    // Same exercise list and minutes formula as the fitness screen.
+    final workout = EquipmentWorkoutBuilder.shownFor(state);
+    final minutes = EquipmentWorkoutBuilder.estimatedMinutes(workout);
     final groups = {for (final e in workout) e.muscleGroup}.join(' + ');
     return Container(
       key: const Key('workout_card'),

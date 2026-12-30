@@ -46,22 +46,40 @@ NextMealResult nextPlannedMeal(AppState state, {DateTime? now}) {
 }
 
 /// Logs a planned meal through the normal [AppState.addFood] path (so
-/// calories, macros and pantry deduction behave exactly like a manual log).
-/// Returns how many foods were logged; 0 means none of the plan's foods
+/// calories, macros and pantry deduction behave exactly like a manual log),
+/// plus its fixed veggie side as its own entry. The side gets whatever
+/// calories the planned total has left after the real foods, so the number
+/// the card promised is the number that lands in the log.
+///
+/// Returns the calories actually logged; 0 means none of the plan's foods
 /// could be matched by name, and nothing was changed.
 int logPlannedMeal(AppState state, PlannedMeal meal) {
-  var logged = 0;
+  var loggedCalories = 0;
+  var loggedFoods = 0;
+  double? sideGrams;
   meal.shoppingGrams.forEach((name, grams) {
     if (grams <= 0) return;
+    if (name == plannedSideShoppingKey) {
+      sideGrams = grams;
+      return;
+    }
     for (final food in state.allFoods) {
       if (food.name == name) {
         state.addFood(food, grams, 'גרם', fromHome: true);
-        logged++;
+        loggedCalories += food.caloriesFor('גרם', grams);
+        loggedFoods++;
         return;
       }
     }
   });
-  return logged;
+  if (loggedFoods == 0) return 0;
+  final side = sideGrams;
+  final remainder = meal.calories - loggedCalories;
+  if (side != null && remainder > 0) {
+    state.addPlannedSide(name: 'סלט ירקות', calories: remainder, grams: side);
+    loggedCalories += remainder;
+  }
+  return loggedCalories;
 }
 
 String plannedMealTitle(PlannedMeal meal) => switch (meal.title) {

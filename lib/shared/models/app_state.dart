@@ -460,6 +460,11 @@ class AppState extends ChangeNotifier {
   int steps = 0;
   int stepsTarget = 7000;
   bool workoutCompleted = false;
+
+  /// Today's AI-picked workout, if the user asked for one this session.
+  /// Deliberately transient (not in the saved JSON, no format change): it
+  /// exists only so home and fitness show the same workout.
+  List<WorkoutExercise>? sessionAiWorkout;
   int dayStartMinutes = 300;
   String dailyStateKey = '';
   final List<DailySnapshot> dailyHistory = [];
@@ -676,6 +681,7 @@ class AppState extends ChangeNotifier {
   Future<void> resetForNewAccount() async {
     final fresh = AppState();
     _readJson(fresh._toJson());
+    sessionAiWorkout = null;
     weights.clear();
     // Only seed a first weight-history point once there's an actual weight
     // to record -- currentWeight is 0 (unset) right after this reset, and a
@@ -854,6 +860,17 @@ class AppState extends ChangeNotifier {
 
   FoodItem foodById(String id) => _nutritionFoodById(this, id);
   FoodItem? foodByBarcode(String barcode) => _nutritionFoodByBarcode(this, barcode);
+  /// Logs a planned meal's fixed side (the veggie salad is a phrase with a
+  /// calorie value, not a catalog food) as its own entry, so what the home
+  /// card promised is exactly what lands in today's log. Never touches the
+  /// pantry (`fromHome: false`), since it matches no stocked item.
+  void addPlannedSide({required String name,required int calories,required double grams}) {
+    ensureCurrentDay();
+    meals.add(MealEntry(foodId:'',name:name,quantity:1,unit:'מנה',grams:grams,calories:calories,protein:0,carbs:0,fat:0,type:KosherFoodType.pareve,time:DateTime.now(),fromHome:false));
+    notifyListeners();
+    _save();
+  }
+
   void addFood(FoodItem food,double quantity,String unit,{bool fromHome = true}) =>
       _nutritionAddFood(this, food, quantity, unit, fromHome: fromHome);
   void addCustomFood(FoodItem food) => _nutritionAddCustomFood(this, food);
