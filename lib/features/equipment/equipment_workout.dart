@@ -20,6 +20,17 @@ class EquipmentWorkoutBuilder {
     return result.take(5).toList();
   }
 
+  /// The workout every screen shows for today: the user's AI pick if they
+  /// asked for one this session, else the rule-based day plus custom
+  /// equipment. One definition so home and fitness never disagree.
+  static List<WorkoutExercise> shownFor(AppState state) =>
+      state.sessionAiWorkout ??
+      combine(state.todayWorkout, state.customEquipment);
+
+  /// Rough session length used by both screens (3 minutes per set).
+  static int estimatedMinutes(List<WorkoutExercise> workout) =>
+      workout.fold<int>(0, (sum, e) => sum + e.sets * 3);
+
   static bool canSuggestExercise(CustomEquipmentItem item) =>
       exerciseFor(item) != null;
 

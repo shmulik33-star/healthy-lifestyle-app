@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/design_tokens.dart';
 import '../../shared/models/app_state.dart';
 import '../../shared/models/food.dart';
 import '../kosher/kosher_card.dart';
+import '../equipment/equipment_workout.dart';
 import '../nutrition/add_food_to_catalog_screen.dart';
 import '../nutrition/add_meal_sheet.dart';
 import '../profile/profile_screen.dart';
+import '../progress/progress_screen.dart';
+import 'home_plan.dart';
 
 /// "Energetic/playful" home screen -- the direction the product owner
 /// picked out of three mockup options drafted for this redesign (saturated
@@ -34,286 +38,458 @@ class HomeScreen extends StatelessWidget {
     }
     return AnimatedBuilder(
       animation: state,
-      builder: (context, _) => Container(
-        color: AppTheme.background,
-        child: Stack(
+      builder: (context, _) {
+        final now = DateTime.now();
+        final next = nextPlannedMeal(state, now: now);
+        return Container(
+          color: FitDesign.cream,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 24, 20, 28),
+            children: [
+              _header(context, state, now),
+              const SizedBox(height: 18),
+              _CaloriesCard(state: state),
+              const SizedBox(height: FitDesign.cardGap),
+              _nextMealCard(context, state, next),
+              const SizedBox(height: FitDesign.cardGap),
+              _workoutCard(context, state),
+              const SizedBox(height: 22),
+              Text(
+                'גישה מהירה',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: FitDesign.textDark,
+                      fontWeight: FontWeight.w800,
+                    ),
+              ),
+              const SizedBox(height: 12),
+              _quickAccess(context, state),
+              const SizedBox(height: 22),
+              const KosherCard(),
+              const SizedBox(height: FitDesign.cardGap),
+              _recommendationCard(state),
+              const SizedBox(height: 8),
+              Center(
+                child: TextButton.icon(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => AppStateScope(
+                        state: state,
+                        child: AddFoodToCatalogScreen(state: state),
+                      ),
+                    ),
+                  ),
+                  icon: const Icon(Icons.add_box_outlined,
+                      color: FitDesign.textMuted),
+                  label: const Text(
+                    'הוסף מזון למאגר',
+                    style: TextStyle(
+                      color: FitDesign.textMuted,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _header(BuildContext context, AppState state, DateTime now) {
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                state.firstName.isEmpty ? 'היי 👋' : 'היי, ${state.firstName} 👋',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w900,
+                  fontSize: 28,
+                  color: FitDesign.textDark,
+                  height: 1.1,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'היום שלך • ${hebrewDayAndDate(state.logicalDayDateAt(now))}',
+                style: const TextStyle(
+                  fontSize: 14,
+                  color: FitDesign.textMuted,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+        InkWell(
+          key: const Key('home_profile_button'),
+          borderRadius: BorderRadius.circular(26),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) =>
+                  AppStateScope(state: state, child: const ProfileScreen()),
+            ),
+          ),
+          child: Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+              boxShadow: FitDesign.cardShadow,
+            ),
+            child: const Icon(Icons.person_outline, color: FitDesign.teal),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _nextMealCard(BuildContext context, AppState state, NextMealResult next) {
+    final meal = next.meal;
+    if (meal == null) {
+      return Container(
+        key: const Key('next_meal_empty'),
+        padding: const EdgeInsets.all(20),
+        decoration: FitDesign.card,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Soft decorative blobs, matching the chosen mockup -- purely
-            // background texture, no interaction, so plain Positioned
-            // circles rather than anything that competes for touch.
-            Positioned(
-              top: -60,
-              left: -70,
-              child: _Blob(color: const Color(0xFFFFE1A8), size: 220, opacity: .6),
-            ),
-            Positioned(
-              top: 120,
-              right: -90,
-              child: _Blob(color: const Color(0xFFCFF3EA), size: 180, opacity: .7),
-            ),
-            ListView(
-              padding: const EdgeInsets.fromLTRB(20, 24, 20, 28),
+            Row(
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            state.firstName.isEmpty
-                                ? 'היי!'
-                                : 'היי, ${state.firstName}',
-                            style: const TextStyle(
-                              fontFamily: 'Rubik',
-                              fontWeight: FontWeight.w900,
-                              fontSize: 26,
-                              color: AppTheme.ink,
-                              height: 1.1,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'כל צעד קטן מצטרף לתמונה הגדולה',
-                            style: TextStyle(fontSize: 14, color: AppTheme.warmMuted, fontWeight: FontWeight.w600),
-                          ),
-                        ],
-                      ),
+                FitDesign.iconBadge(Icons.restaurant_outlined,
+                    FitDesign.orangeSoft, FitDesign.orange),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    next.allDone ? 'סיימת את התפריט להיום 🎉' : 'הארוחה הבאה',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 17,
+                      color: FitDesign.textDark,
                     ),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(26),
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute<void>(
-                          builder: (_) => AppStateScope(
-                            state: state,
-                            child: const ProfileScreen(),
-                          ),
-                        ),
-                      ),
-                      child: Container(
-                        width: 52,
-                        height: 52,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: const LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [Color(0xFFFF9B6A), AppTheme.coral],
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppTheme.coral.withValues(alpha: .35),
-                              blurRadius: 16,
-                              offset: const Offset(0, 6),
-                            ),
-                          ],
-                        ),
-                        child: const Icon(Icons.person_outline, color: Colors.white),
-                      ),
-                    ),
-                  ],
-                ),
-
-                // Quick actions -- per feedback, trimmed to the three the
-                // product owner actually reaches for from this screen
-                // (weight/workout/coach are still one tap away via the
-                // bottom nav, so nothing is lost, just decluttered).
-                SizedBox(
-                  height: 128,
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        const SizedBox(width: 24),
-                        _QuickActionTile(
-                          color: AppTheme.coral,
-                          icon: Icons.restaurant,
-                          label: 'אכלתי',
-                          onTap: () => showModalBottomSheet<void>(
-                            context: context,
-                            isScrollControlled: true,
-                            builder: (_) => AppStateScope(
-                              state: state,
-                              child: const AddMealSheet(),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        _QuickActionTile(
-                          key: const Key('water_metric_card'),
-                          color: AppTheme.teal,
-                          icon: Icons.water_drop_outlined,
-                          label: 'כוסות מים',
-                          value: '${state.waterCups}/${state.waterTarget}',
-                          onTap: () => _addWater(context, state),
-                        ),
-                        const SizedBox(width: 12),
-                        _QuickActionTile(
-                          color: AppTheme.mint,
-                          icon: Icons.add_box_outlined,
-                          label: 'הוסף מזון למאגר',
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute<void>(
-                              builder: (_) => AppStateScope(
-                                state: state,
-                                child: AddFoodToCatalogScreen(state: state),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 24),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 6),
-
-                // Calorie hero
-                Container(
-                  padding: const EdgeInsets.all(22),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(28),
-                    boxShadow: [
-                      BoxShadow(color: Colors.black.withValues(alpha: .05), blurRadius: 26, offset: const Offset(0, 10)),
-                    ],
-                  ),
-                  child: Row(
-                    children: [
-                      _CalorieRing(eaten: state.caloriesEaten, target: state.calorieTarget),
-                      const SizedBox(width: 18),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${state.caloriesEaten}',
-                              style: const TextStyle(
-                                fontFamily: 'Rubik',
-                                fontWeight: FontWeight.w900,
-                                fontSize: 32,
-                                color: AppTheme.ink,
-                                height: 1,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'מתוך ${state.calorieTarget} קלוריות',
-                              style: TextStyle(fontSize: 13, color: AppTheme.warmMuted, fontWeight: FontWeight.w600),
-                            ),
-                            const SizedBox(height: 10),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFF4EEE4),
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    '${state.proteinEaten.toStringAsFixed(0)}/${state.proteinTarget}',
-                                    style: const TextStyle(fontFamily: 'Rubik', fontWeight: FontWeight.w800, fontSize: 12, color: AppTheme.lavender),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text('גרם חלבון', style: TextStyle(fontSize: 11, color: AppTheme.warmMuted, fontWeight: FontWeight.w600)),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-
-                // Goal card
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-                  decoration: BoxDecoration(color: AppTheme.softMint, borderRadius: BorderRadius.circular(24)),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'התמונה האישית שלי',
-                        style: TextStyle(fontFamily: 'Rubik', fontWeight: FontWeight.w800, fontSize: 14, color: Color(0xFF1E5B3B)),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        '${state.primaryGoal} · ${state.workoutDaysPerWeek} אימונים בשבוע · פעילות ${state.activityLevel}',
-                        style: const TextStyle(fontSize: 13, color: Color(0xFF3D6B52), fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        state.dailyInsight,
-                        style: const TextStyle(fontSize: 13, color: Color(0xFF1E5B3B), fontWeight: FontWeight.w700),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-
-                const KosherCard(),
-                const SizedBox(height: 14),
-
-                // Recommendation card
-                Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(24),
-                    boxShadow: [
-                      BoxShadow(color: Colors.black.withValues(alpha: .05), blurRadius: 16, offset: const Offset(0, 6)),
-                    ],
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          const Icon(Icons.lightbulb_outline, color: AppTheme.sunny, size: 20),
-                          const SizedBox(width: 8),
-                          const Text(
-                            'ההמלצה שלי עכשיו',
-                            style: TextStyle(fontFamily: 'Rubik', fontWeight: FontWeight.w800, fontSize: 14, color: AppTheme.ink),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        state.coachResponse('מה כדאי לי לאכול עכשיו?'),
-                        style: const TextStyle(fontSize: 13, color: Color(0xFF5A4E3E), fontWeight: FontWeight.w600, height: 1.5),
-                      ),
-                      const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final entry in state.smartFoodSuggestions.take(3).toList().asMap().entries)
-                            _SuggestionChip(text: entry.value, colorIndex: entry.key),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-
-                Center(
-                  child: TextButton.icon(
-                    onPressed: () => _snack(context, state),
-                    icon: Icon(Icons.cookie_outlined, color: AppTheme.warmMuted),
-                    label: Text('בא לי לנשנש', style: TextStyle(color: AppTheme.warmMuted, fontWeight: FontWeight.w700)),
                   ),
                 ),
               ],
             ),
+            const SizedBox(height: 10),
+            Text(
+              next.allDone
+                  ? 'אפשר עדיין לתעד עוד משהו אם אכלת.'
+                  : 'עוד אין תפריט להיום. אפשר לבנות תפריט שבועי, או פשוט לתעד מה אכלת.',
+              style: const TextStyle(color: FitDesign.textMuted, height: 1.4),
+            ),
+            const SizedBox(height: 14),
+            _eatenButton(
+              label: 'הוסף ארוחה',
+              icon: Icons.add,
+              onPressed: () => _openAddMeal(context, state),
+            ),
           ],
         ),
+      );
+    }
+    return Container(
+      key: const Key('next_meal_card'),
+      padding: const EdgeInsets.all(20),
+      decoration: FitDesign.card,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              FitDesign.iconBadge(Icons.restaurant_outlined,
+                  FitDesign.orangeSoft, FitDesign.orange),
+              const SizedBox(width: 12),
+              const Text(
+                'הארוחה הבאה',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 17,
+                  color: FitDesign.textDark,
+                ),
+              ),
+              const Spacer(),
+              FitDesign.chip(plannedMealTitle(meal), FitDesign.tealSoft,
+                  FitDesign.teal),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text(
+            meal.description,
+            style: const TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: 18,
+              color: FitDesign.textDark,
+              height: 1.3,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FitDesign.chip('${FitDesign.number(meal.calories)} קק״ל',
+                  FitDesign.orangeSoft, FitDesign.orange),
+              FitDesign.chip('${meal.protein.round()} גרם חלבון',
+                  FitDesign.greenSoft, FitDesign.green),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _eatenButton(
+            label: '✓ אכלתי',
+            icon: null,
+            onPressed: () => _eatPlanned(context, state, meal),
+          ),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              onPressed: () => _openAddMeal(context, state),
+              child: const Text(
+                'אכלתי משהו אחר',
+                style: TextStyle(
+                  color: FitDesign.textMuted,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _eatenButton({
+    required String label,
+    required IconData? icon,
+    required VoidCallback onPressed,
+  }) =>
+      SizedBox(
+        width: double.infinity,
+        height: 54,
+        child: FilledButton(
+          key: const Key('home_main_action'),
+          style: FilledButton.styleFrom(
+            backgroundColor: FitDesign.orange,
+            foregroundColor: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+            ),
+            textStyle:
+                const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+          ),
+          onPressed: onPressed,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (icon != null) ...[Icon(icon), const SizedBox(width: 6)],
+              Text(label),
+            ],
+          ),
+        ),
+      );
+
+  void _openAddMeal(BuildContext context, AppState state) =>
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (_) =>
+            AppStateScope(state: state, child: const AddMealSheet()),
+      );
+
+  void _eatPlanned(BuildContext context, AppState state, PlannedMeal meal) {
+    final loggedCalories = logPlannedMeal(state, meal);
+    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+    if (loggedCalories == 0) {
+      messenger.showSnackBar(const SnackBar(
+        content: Text('לא הצלחתי לתעד את המנה אוטומטית, אפשר להוסיף אותה ידנית.'),
+      ));
+      _openAddMeal(context, state);
+      return;
+    }
+    messenger.showSnackBar(SnackBar(
+      content: Text('תועד: ${plannedMealTitle(meal)} · $loggedCalories קק״ל'),
+      duration: const Duration(seconds: 2),
+    ));
+  }
+
+  Widget _workoutCard(BuildContext context, AppState state) {
+    // Same exercise list and minutes formula as the fitness screen.
+    final workout = EquipmentWorkoutBuilder.shownFor(state);
+    final minutes = EquipmentWorkoutBuilder.estimatedMinutes(workout);
+    final groups = {for (final e in workout) e.muscleGroup}.join(' + ');
+    return Container(
+      key: const Key('workout_card'),
+      padding: const EdgeInsets.all(20),
+      decoration: FitDesign.card,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              FitDesign.iconBadge(Icons.fitness_center, FitDesign.tealSoft,
+                  FitDesign.teal),
+              const SizedBox(width: 12),
+              const Text(
+                'אימון היום',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 17,
+                  color: FitDesign.textDark,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (state.workoutCompleted)
+            const Text(
+              'האימון של היום הושלם. כל הכבוד! 💪',
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                color: FitDesign.green,
+              ),
+            )
+          else if (workout.isEmpty)
+            const Text(
+              'עוד אין אימון להיום. סמן ציוד זמין בפרופיל ונבנה לך אימון.',
+              style: TextStyle(color: FitDesign.textMuted, height: 1.4),
+            )
+          else ...[
+            Text(
+              groups,
+              style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 18,
+                color: FitDesign.textDark,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FitDesign.chip('כ־$minutes דקות', FitDesign.tealSoft,
+                    FitDesign.teal),
+                FitDesign.chip('${workout.length} תרגילים',
+                    FitDesign.orangeSoft, FitDesign.orange),
+              ],
+            ),
+          ],
+          if (!state.workoutCompleted && workout.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: OutlinedButton(
+                key: const Key('start_workout'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: FitDesign.teal,
+                  side: const BorderSide(color: FitDesign.teal, width: 1.5),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  textStyle: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.w800),
+                ),
+                onPressed: () => onNavigate(2),
+                child: const Text('התחל אימון'),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _quickAccess(BuildContext context, AppState state) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        _QuickCircle(
+          key: const Key('water_metric_card'),
+          icon: Icons.water_drop_outlined,
+          label: 'מים',
+          background: FitDesign.tealSoft,
+          foreground: FitDesign.teal,
+          onTap: () => _addWater(context, state),
+        ),
+        _QuickCircle(
+          key: const Key('quick_weight'),
+          icon: Icons.monitor_weight_outlined,
+          label: 'שקילה',
+          background: FitDesign.greenSoft,
+          foreground: FitDesign.green,
+          onTap: () => showAddWeightDialog(context, state),
+        ),
+        _QuickCircle(
+          key: const Key('quick_snack'),
+          icon: Icons.cookie_outlined,
+          label: 'נשנוש',
+          background: FitDesign.orangeSoft,
+          foreground: FitDesign.orange,
+          onTap: () => _snack(context, state),
+        ),
+        _QuickCircle(
+          key: const Key('quick_coach'),
+          icon: Icons.smart_toy_outlined,
+          label: 'מאמן AI',
+          background: FitDesign.tealSoft,
+          foreground: FitDesign.teal,
+          onTap: () => onNavigate(4),
+        ),
+      ],
+    );
+  }
+
+  Widget _recommendationCard(AppState state) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: FitDesign.card,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              FitDesign.iconBadge(Icons.lightbulb_outline,
+                  FitDesign.orangeSoft, FitDesign.orange,
+                  size: 34),
+              const SizedBox(width: 10),
+              const Text(
+                'ההמלצה שלי עכשיו',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 15,
+                  color: FitDesign.textDark,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            state.coachResponse('מה כדאי לי לאכול עכשיו?'),
+            style: const TextStyle(
+              fontSize: 13.5,
+              color: FitDesign.textMuted,
+              fontWeight: FontWeight.w600,
+              height: 1.5,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final entry
+                  in state.smartFoodSuggestions.take(3).toList().asMap().entries)
+                _SuggestionChip(text: entry.value, colorIndex: entry.key),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -498,151 +674,6 @@ class _SnackOptionTile extends StatelessWidget {
   }
 }
 
-class _Blob extends StatelessWidget {
-  const _Blob({required this.color, required this.size, required this.opacity});
-  final Color color;
-  final double size;
-  final double opacity;
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(color: color.withValues(alpha: opacity), shape: BoxShape.circle),
-      ),
-    );
-  }
-}
-
-/// Prominent, colorful tappable tile for a home-screen quick action -- a
-/// filled accent-color pill (not a tinted-neutral card) with the icon in a
-/// translucent white circle, matching the chosen "energetic" mockup.
-class _QuickActionTile extends StatelessWidget {
-  const _QuickActionTile({
-    super.key,
-    required this.color,
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.value,
-  });
-
-  final Color color;
-  final IconData icon;
-  final String label;
-  final String? value;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    const contentColor = Colors.white;
-    return SizedBox(
-      width: 98,
-      // Explicit height so a value-less tile (just a 1-line label, e.g.
-      // "אכלתי") renders the same size as a tile with a value + secondary
-      // label line (e.g. "כוסות מים") -- mainAxisSize.min below only sizes
-      // to content, so without this the shorter tile visibly shrank.
-      height: 108,
-      child: Material(
-        color: color,
-        borderRadius: BorderRadius.circular(22),
-        elevation: 0,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(22),
-          child: Ink(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(22),
-              boxShadow: [
-                BoxShadow(color: color.withValues(alpha: .30), blurRadius: 16, offset: const Offset(0, 8)),
-              ],
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: contentColor.withValues(alpha: .25),
-                    ),
-                    child: Icon(icon, color: contentColor, size: 17),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    value ?? label,
-                    textAlign: TextAlign.center,
-                    // A value-less tile's label is the only line it shows,
-                    // so a longer one (e.g. "הוסף מזון למאגר") gets to wrap
-                    // instead of ellipsizing; a value tile keeps 1 line to
-                    // leave room for its secondary label line below.
-                    maxLines: value == null ? 2 : 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontFamily: 'Rubik', fontWeight: FontWeight.w700, color: contentColor, fontSize: 12.5, height: 1.2),
-                  ),
-                  if (value != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      label,
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 10, color: contentColor.withValues(alpha: .85), fontWeight: FontWeight.w600),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Circular calorie-progress ring for the hero card, in the coral accent.
-class _CalorieRing extends StatelessWidget {
-  const _CalorieRing({required this.eaten, required this.target});
-  final int eaten;
-  final int target;
-
-  @override
-  Widget build(BuildContext context) {
-    final progress = target <= 0 ? 0.0 : (eaten / target).clamp(0, 1).toDouble();
-    return SizedBox(
-      width: 72,
-      height: 72,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          const SizedBox(
-            width: 72,
-            height: 72,
-            child: CircularProgressIndicator(value: 1, strokeWidth: 8, color: Color(0xFFFFE8D6)),
-          ),
-          SizedBox(
-            width: 72,
-            height: 72,
-            child: CircularProgressIndicator(
-              value: progress,
-              strokeWidth: 8,
-              color: AppTheme.coral,
-              backgroundColor: Colors.transparent,
-            ),
-          ),
-          const Icon(Icons.local_fire_department, color: AppTheme.coral, size: 26),
-        ],
-      ),
-    );
-  }
-}
-
 /// Colored chip for a food suggestion in the recommendation card -- rotates
 /// through the coral/teal/lavender accents so the row reads as playful
 /// rather than a flat list.
@@ -661,6 +692,253 @@ class _SuggestionChip extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(color: _backgrounds[i], borderRadius: BorderRadius.circular(999)),
       child: Text(text, style: TextStyle(color: _foregrounds[i], fontWeight: FontWeight.w700, fontSize: 12)),
+    );
+  }
+}
+
+/// Calories hero: big "eaten of target", remaining, progress ring with a
+/// percentage, then protein and water bars.
+class _CaloriesCard extends StatelessWidget {
+  const _CaloriesCard({required this.state});
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final eaten = state.caloriesEaten;
+    final target = state.calorieTarget;
+    final progress = target <= 0 ? 0.0 : (eaten / target).clamp(0.0, 1.0);
+    final remaining = target - eaten;
+    final proteinProgress = state.proteinTarget <= 0
+        ? 0.0
+        : (state.proteinEaten / state.proteinTarget).clamp(0.0, 1.0);
+    final waterTarget = state.waterTarget <= 0 ? 1 : state.waterTarget;
+    return Container(
+      key: const Key('calories_card'),
+      padding: const EdgeInsets.all(20),
+      decoration: FitDesign.card,
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'קלוריות',
+                      style: TextStyle(
+                        color: FitDesign.textMuted,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      FitDesign.number(eaten),
+                      key: const Key('calories_eaten'),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 40,
+                        color: FitDesign.textDark,
+                        height: 1,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'מתוך ${FitDesign.number(target)} קק״ל',
+                      style: const TextStyle(
+                        color: FitDesign.textMuted,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    FitDesign.chip(
+                      remaining > 0
+                          ? 'נותרו לך ${FitDesign.number(remaining)}'
+                          : 'הגעת ליעד היומי',
+                      FitDesign.tealSoft,
+                      FitDesign.teal,
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(
+                width: 96,
+                height: 96,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    SizedBox(
+                      width: 96,
+                      height: 96,
+                      child: CircularProgressIndicator(
+                        value: 1,
+                        strokeWidth: 10,
+                        color: FitDesign.track,
+                      ),
+                    ),
+                    SizedBox(
+                      width: 96,
+                      height: 96,
+                      child: CircularProgressIndicator(
+                        value: progress,
+                        strokeWidth: 10,
+                        strokeCap: StrokeCap.round,
+                        color: FitDesign.teal,
+                        backgroundColor: Colors.transparent,
+                      ),
+                    ),
+                    Text(
+                      '${(progress * 100).round()}%',
+                      key: const Key('calories_percent'),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 22,
+                        color: FitDesign.textDark,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          _bar(
+            'חלבון',
+            '${state.proteinEaten.round()}/${state.proteinTarget} גרם',
+            proteinProgress,
+            FitDesign.orange,
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              const SizedBox(
+                width: 56,
+                child: Text(
+                  'מים',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: FitDesign.textDark,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Wrap(
+                  spacing: 3,
+                  runSpacing: 2,
+                  children: [
+                    for (var i = 0; i < waterTarget; i++)
+                      Icon(
+                        i < state.waterCups
+                            ? Icons.water_drop
+                            : Icons.water_drop_outlined,
+                        size: 20,
+                        color: i < state.waterCups
+                            ? FitDesign.teal
+                            : FitDesign.track,
+                      ),
+                  ],
+                ),
+              ),
+              Text(
+                '${state.waterCups}/${state.waterTarget}',
+                style: const TextStyle(
+                  color: FitDesign.textMuted,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  static Widget _bar(String label, String value, double progress, Color color) =>
+      Row(
+        children: [
+          SizedBox(
+            width: 56,
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                color: FitDesign.textDark,
+              ),
+            ),
+          ),
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 10,
+                color: color,
+                backgroundColor: FitDesign.track,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            value,
+            style: const TextStyle(
+              color: FitDesign.textMuted,
+              fontWeight: FontWeight.w700,
+              fontSize: 12.5,
+            ),
+          ),
+        ],
+      );
+}
+
+/// Round quick-access button with a pastel background and a label below.
+class _QuickCircle extends StatelessWidget {
+  const _QuickCircle({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.background,
+    required this.foreground,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color background;
+  final Color foreground;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: SizedBox(
+        width: 72,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 62,
+              height: 62,
+              decoration: BoxDecoration(
+                color: background,
+                shape: BoxShape.circle,
+                boxShadow: FitDesign.cardShadow,
+              ),
+              child: Icon(icon, color: foreground, size: 28),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: FitDesign.textDark,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

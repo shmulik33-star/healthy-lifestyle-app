@@ -418,6 +418,10 @@ String _weeklyPlanSideText(String slotTitle) => switch (slotTitle) {
 const _sideCalories = 80;
 const _sideShoppingKey = 'ירקות לסלט';
 
+/// Public alias: the key under which a planned meal's veggie side appears
+/// in `PlannedMeal.shoppingGrams` (it is a fixed phrase, not a catalog food).
+const plannedSideShoppingKey = _sideShoppingKey;
+
 /// Synthesizes a [PlannedMeal] for [slotTitle] anchored on [food] -- the
 /// weekly-plan equivalent of one hand-written template from the old static
 /// lists, but built from a real catalog food so `type` reflects the food's

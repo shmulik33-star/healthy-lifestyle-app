@@ -41,11 +41,7 @@ class _FitnessScreenState extends State<FitnessScreen> {
       animation: state,
       builder: (context, _) {
         final customEquipment = state.customEquipment;
-        final workout = _aiWorkout ??
-            EquipmentWorkoutBuilder.combine(
-              state.todayWorkout,
-              customEquipment,
-            );
+        final workout = _aiWorkout ?? EquipmentWorkoutBuilder.shownFor(state);
         final availableEquipment = <String>[
           ...state.equipment.entries
               .where((entry) => entry.value)
@@ -56,8 +52,7 @@ class _FitnessScreenState extends State<FitnessScreen> {
             ? workout.length
             : _completedExercises.where((index) => index < workout.length).length;
         final progress = workout.isEmpty ? 0.0 : completedCount / workout.length;
-        final estimatedMinutes =
-            workout.fold<int>(0, (sum, exercise) => sum + exercise.sets * 3);
+        final estimatedMinutes = EquipmentWorkoutBuilder.estimatedMinutes(workout);
         final muscleGroupsLabel = workout.isEmpty
             ? 'אין אימון'
             : {for (final exercise in workout) exercise.muscleGroup}.join(' + ');
@@ -319,6 +314,7 @@ class _FitnessScreenState extends State<FitnessScreen> {
       _planningAi = false;
       if (picked != null && picked.isNotEmpty) {
         _aiWorkout = picked;
+        state.sessionAiWorkout = picked;
         _completedExercises.clear();
         state.recordWorkoutMuscleGroups(
           picked.map((e) => e.muscleGroup).toSet().toList(),

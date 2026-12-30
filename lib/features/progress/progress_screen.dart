@@ -238,7 +238,12 @@ class ProgressScreen extends StatelessWidget {
     );
   }
 
-  void _addWeight(BuildContext context) {
+  void _addWeight(BuildContext context) => showAddWeightDialog(context, state);
+}
+
+/// Weigh-in dialog, shared by the progress screen and the home quick access.
+void showAddWeightDialog(BuildContext context, AppState state) {
+  {
     final controller =
         TextEditingController(text: state.currentWeight.toStringAsFixed(1));
 

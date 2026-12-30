@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/theme/app_theme.dart';
+import '../core/theme/design_tokens.dart';
 import '../features/coach/coach_screen.dart';
 import '../features/fitness/fitness_screen.dart';
 import '../features/home/home_screen.dart';
@@ -144,7 +145,7 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? AppTheme.coral : AppTheme.warmMuted;
+    final color = selected ? FitDesign.teal : AppTheme.warmMuted;
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -156,7 +157,7 @@ class _NavItem extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
               decoration: BoxDecoration(
-                color: selected ? AppTheme.coral.withValues(alpha: .12) : Colors.transparent,
+                color: selected ? FitDesign.tealSoft : Colors.transparent,
                 borderRadius: BorderRadius.circular(999),
               ),
               child: Icon(icon, color: color, size: 22),
