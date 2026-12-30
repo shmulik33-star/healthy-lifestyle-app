@@ -51,7 +51,7 @@ void main() {
       // guaranteed unique on screen -- is what actually identifies it here.
       final tileFinder = find.byKey(Key('snack_option_${suggestion.id}'));
 
-      await tester.tap(find.text('בא לי לנשנש'));
+      await tester.tap(find.byKey(const Key('quick_snack')));
       await tester.pumpAndSettle();
       expect(find.text('מה אפשר לנשנש?'), findsOneWidget);
       expect(tileFinder, findsOneWidget);
@@ -84,7 +84,7 @@ void main() {
       final suggestion = state.smartSnackSuggestions.first;
       final tileFinder = find.byKey(Key('snack_option_${suggestion.id}'));
 
-      await tester.tap(find.text('בא לי לנשנש'));
+      await tester.tap(find.byKey(const Key('quick_snack')));
       await tester.pumpAndSettle();
 
       await tester.tap(tileFinder, warnIfMissed: false);
@@ -102,7 +102,7 @@ void main() {
       final state = _EmptyCatalogAppState();
       await tester.pumpWidget(wrap(state));
 
-      await tester.tap(find.text('בא לי לנשנש'));
+      await tester.tap(find.byKey(const Key('quick_snack')));
       await tester.pumpAndSettle();
 
       expect(find.text('מה אפשר לנשנש?'), findsOneWidget);
